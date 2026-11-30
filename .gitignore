@@ -1,0 +1,30 @@
+# Backend
+# storage/ holds uploads and the database; only the model the app runs is committed
+backend/storage/*
+!backend/storage/models/
+backend/storage/models/*
+!backend/storage/models/combined.pt
+backend/venv/
+backend/.venv/
+backend/fec.db
+*.db
+
+# Python
+__pycache__/
+*.pyc
+
+# Frontend
+frontend/.next/
+frontend/node_modules/
+frontend/.env.local
+
+# Local tools
+.claude/
+
+# General
+.DS_Store
+Thumbs.db
+*.log
+
+# Model review pages (local only, 1+ MB of embedded photos)
+model_review/

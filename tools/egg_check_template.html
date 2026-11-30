@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab egg check</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --line:#dde2e8; --ink:#1d2530; --mute:#5f6b7a;
+          --tri:#0e8a9b; --asc:#8a5a00; --hw:#2e7d32; --no:#7a7f87; --uns:#6a4fb3; --accent:#2457d6; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  header { position:sticky; top:0; z-index:2; background:var(--card); border-bottom:1px solid var(--line);
+           padding:12px 20px; display:flex; flex-wrap:wrap; align-items:center; gap:12px 20px; }
+  h1 { font-size:17px; margin:0; }
+  .bar { flex:1 1 220px; height:8px; background:#e8ebf0; border-radius:4px; overflow:hidden; min-width:160px; }
+  .bar > div { height:100%; background:var(--accent); width:0; transition:width .2s; }
+  .count { color:var(--mute); font-variant-numeric:tabular-nums; }
+  button, .filebtn { font:inherit; border:1px solid var(--line); background:#fff; color:var(--ink);
+           border-radius:8px; padding:7px 12px; cursor:pointer; }
+  button:hover, .filebtn:hover { background:#f0f3f7; }
+  button:focus-visible { outline:3px solid #9db7f5; outline-offset:1px; }
+  .primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .primary:hover { background:#1c47b3; }
+  main { max-width:1100px; margin:0 auto; padding:20px; }
+  .help { color:var(--mute); margin:0 0 16px; max-width:900px; }
+  .egg { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; }
+  .egghead { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; margin-bottom:12px; }
+  .eggid { font-family:Consolas, monospace; font-size:13px; color:var(--mute); }
+  .pics { display:flex; flex-wrap:wrap; gap:14px; align-items:flex-start; }
+  .pics figure { margin:0; }
+  .pics img { display:block; border-radius:8px; border:1px solid var(--line); max-width:100%; height:auto; }
+  .pics figcaption { font-size:12px; color:var(--mute); margin-top:4px; }
+  .answers { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; }
+  .answers button { padding:12px 16px; font-weight:600; border-width:2px; min-width:150px; text-align:left; }
+  .answers kbd { font:12px Consolas, monospace; background:#eef1f5; border:1px solid var(--line); border-radius:4px; padding:1px 5px; margin-right:6px; color:var(--mute); }
+  .a-trichuris { color:var(--tri); } .a-ascaris { color:var(--asc); } .a-hookworm { color:var(--hw); }
+  .a-not_egg { color:var(--no); } .a-unsure { color:var(--uns); }
+  .answers button.on { color:#fff; }
+  .a-trichuris.on { background:var(--tri); border-color:var(--tri); } .a-ascaris.on { background:var(--asc); border-color:var(--asc); }
+  .a-hookworm.on { background:var(--hw); border-color:var(--hw); } .a-not_egg.on { background:var(--no); border-color:var(--no); }
+  .a-unsure.on { background:var(--uns); border-color:var(--uns); }
+  .nav { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; align-items:center; }
+  .hint { color:var(--mute); font-size:13px; }
+  details { margin-top:14px; color:var(--mute); font-size:13px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(92px, 1fr)); gap:8px; margin-top:22px; }
+  .grid button { padding:0; border-radius:8px; overflow:hidden; position:relative; border-width:3px; }
+  .grid img { display:block; width:100%; height:auto; }
+  .grid .tag { position:absolute; left:0; right:0; bottom:0; font-size:11px; font-weight:600; color:#fff; padding:2px 0; }
+  .grid .cur { border-color:var(--accent); }
+  .done { background:#eaf7ee; border:1px solid #b8e3c4; color:#1e6b34; border-radius:10px; padding:12px 16px; margin-bottom:16px; }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Lab egg check</h1>
+  <div class="bar" aria-hidden="true"><div id="bar"></div></div>
+  <span class="count" id="count" aria-live="polite"></span>
+  <button id="nextOpen">Next unanswered</button>
+  <label class="filebtn">Load answers<input type="file" id="load" accept=".json" class="sr"></label>
+  <button class="primary" id="download">Download answers</button>
+</header>
+<main>
+  <p class="help">
+    __COUNT__ eggs from the 432 lab Kato-Katz photos might be trichuris (or are eggs nobody labelled).
+    For each one, say what the egg <b>inside the red box</b> is. Click a button or press its number key; the next egg opens by itself.
+    Answers are kept in this browser, so you can stop and come back. When you're done, press <b>Download answers</b> and send the file
+    (<code>egg_check_answers.json</code>).
+  </p>
+  <div id="doneMsg" class="done" hidden>All eggs answered. Press <b>Download answers</b> and send the file.</div>
+  <section class="egg" id="egg" aria-live="polite"></section>
+  <div class="grid" id="grid" aria-label="All eggs"></div>
+</main>
+<script>
+const EGGS = __EGGS__;
+const KEY = "lab-egg-check-v1";
+const CHOICES = [
+  ["trichuris", "Trichuris"], ["ascaris", "Ascaris"], ["hookworm", "Hookworm"],
+  ["not_egg", "Not an egg"], ["unsure", "Not sure"],
+];
+const LABEL = Object.fromEntries(CHOICES);
+const COLOR = { trichuris:"#0e8a9b", ascaris:"#8a5a00", hookworm:"#2e7d32", not_egg:"#7a7f87", unsure:"#6a4fb3" };
+let answers = {};
+try { answers = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { answers = {}; }
+let cur = Math.max(0, EGGS.findIndex(e => !answers[e.id]));
+let showGuess = false;
+
+const save = () => localStorage.setItem(KEY, JSON.stringify(answers));
+const answeredCount = () => EGGS.filter(e => answers[e.id]).length;
+
+function renderEgg() {
+  const e = EGGS[cur];
+  const a = answers[e.id];
+  document.getElementById("egg").innerHTML = `
+    <div class="egghead">
+      <strong>Egg ${cur + 1} of ${EGGS.length}</strong>
+      <span class="eggid">${e.file} · ${e.split === "test" ? "held-out photo" : "training photo"}</span>
+    </div>
+    <div class="pics">
+      <figure><img src="data:image/jpeg;base64,${e.close}" alt="Close-up of the egg in the red box"><figcaption>Close-up</figcaption></figure>
+      <figure><img src="data:image/jpeg;base64,${e.wide}" alt="Wider view around the egg"><figcaption>Wider view</figcaption></figure>
+    </div>
+    <div class="answers" role="group" aria-label="What is this egg?">
+      ${CHOICES.map(([k, t], i) => `<button class="a-${k}${a === k ? " on" : ""}" data-k="${k}" aria-pressed="${a === k}"><kbd>${i + 1}</kbd>${t}</button>`).join("")}
+    </div>
+    <div class="nav">
+      <button id="prev" ${cur === 0 ? "disabled" : ""}>← Previous</button>
+      <button id="next" ${cur === EGGS.length - 1 ? "disabled" : ""}>Next →</button>
+      <span class="hint">Keys: 1–5 answer · ← → move</span>
+    </div>
+    <details ${showGuess ? "open" : ""} id="guess"><summary>What the models and the old labels said (only if you need a hint)</summary>
+      <p>${e.calls.join("<br>")}<br>Old lab label: ${e.labelled ? "Ascaris" : "no label (taught as background)"}</p></details>`;
+  document.querySelectorAll(".answers button").forEach(b => b.onclick = () => answer(b.dataset.k));
+  document.getElementById("prev").onclick = () => go(cur - 1);
+  document.getElementById("next").onclick = () => go(cur + 1);
+  document.getElementById("guess").ontoggle = ev => { showGuess = ev.target.open; };
+}
+
+function renderGrid() {
+  document.getElementById("grid").innerHTML = EGGS.map((e, i) => {
+    const a = answers[e.id];
+    return `<button data-i="${i}" class="${i === cur ? "cur" : ""}" style="${a ? `border-color:${COLOR[a]}` : ""}" aria-label="Egg ${i + 1}${a ? ": " + LABEL[a] : ", not answered"}">
+      <img src="data:image/jpeg;base64,${e.wide}" alt="" loading="lazy">${a ? `<span class="tag" style="background:${COLOR[a]}">${LABEL[a]}</span>` : ""}</button>`;
+  }).join("");
+  document.querySelectorAll("#grid button").forEach(b => b.onclick = () => go(+b.dataset.i));
+}
+
+function renderCount() {
+  const n = answeredCount();
+  document.getElementById("count").textContent = `${n} / ${EGGS.length} answered`;
+  document.getElementById("bar").style.width = `${(100 * n) / EGGS.length}%`;
+  document.getElementById("doneMsg").hidden = n < EGGS.length;
+}
+
+function render() { renderEgg(); renderGrid(); renderCount(); }
+function go(i) { if (i >= 0 && i < EGGS.length) { cur = i; render(); window.scrollTo({ top: 0 }); } }
+
+function answer(k) {
+  answers[EGGS[cur].id] = k;
+  save();
+  const nextOpen = EGGS.findIndex((e, i) => i > cur && !answers[e.id]);
+  if (nextOpen >= 0) go(nextOpen);
+  else if (cur < EGGS.length - 1) go(cur + 1);
+  else render();
+}
+
+document.addEventListener("keydown", ev => {
+  if (ev.target.closest("input, textarea") || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const n = Number(ev.key);
+  if (n >= 1 && n <= CHOICES.length) { answer(CHOICES[n - 1][0]); ev.preventDefault(); }
+  else if (ev.key === "ArrowRight") { go(cur + 1); ev.preventDefault(); }
+  else if (ev.key === "ArrowLeft") { go(cur - 1); ev.preventDefault(); }
+});
+document.getElementById("nextOpen").onclick = () => {
+  const i = EGGS.findIndex(e => !answers[e.id]);
+  if (i >= 0) go(i);
+};
+document.getElementById("download").onclick = () => {
+  const blob = new Blob([JSON.stringify({ page: "lab-egg-check-v1", saved: new Date().toISOString(),
+    total: EGGS.length, answers }, null, 1)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "egg_check_answers.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+document.getElementById("load").onchange = async ev => {
+  const f = ev.target.files[0];
+  if (!f) return;
+  try {
+    const got = JSON.parse(await f.text()).answers || {};
+    const known = new Set(EGGS.map(e => e.id));
+    for (const [id, v] of Object.entries(got)) if (known.has(id) && LABEL[v]) answers[id] = v;
+    save(); render();
+  } catch { alert("That file isn't an answers file from this page."); }
+  ev.target.value = "";
+};
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+sqlalchemy==2.0.35
+python-multipart==0.0.12
+aiofiles==24.1.0
+Pillow>=11.0.0
+pillow-heif>=1.0.0   # iPhone HEIC photos (converted to JPEG on upload)
+ultralytics>=8.3.0
+pandas>=2.0.0
+openpyxl>=3.1         # formatted Excel report
