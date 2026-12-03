@@ -41,7 +41,7 @@ import {
   fmtFactor,
   parseEpgFactor,
 } from "@/lib/types";
-import ImageAnnotator from "@/components/ImageAnnotator";
+import ImageAnnotator, { AnnotatorLegend } from "@/components/ImageAnnotator";
 import OverlapCompare from "@/components/OverlapCompare";
 import ImageListPanel from "@/components/ChecklistPanel";
 import InlineEdit from "@/components/InlineEdit";
@@ -111,6 +111,22 @@ export default function DashboardPage() {
   useEffect(() => {
     unmountedRef.current = false; // reset: React dev mode mounts effects twice
     return () => { unmountedRef.current = true; };
+  }, []);
+
+  // Block browser page zoom (ctrl/cmd+wheel, trackpad pinch); image zoom is in ImageAnnotator
+  useEffect(() => {
+    const blockPageZoom = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) e.preventDefault();
+    };
+    const blockGesture = (e: Event) => e.preventDefault();
+    document.addEventListener("wheel", blockPageZoom, { passive: false });
+    document.addEventListener("gesturestart", blockGesture);
+    document.addEventListener("gesturechange", blockGesture);
+    return () => {
+      document.removeEventListener("wheel", blockPageZoom);
+      document.removeEventListener("gesturestart", blockGesture);
+      document.removeEventListener("gesturechange", blockGesture);
+    };
   }, []);
 
   // There is no manual "dedup" button: the check always runs by itself. This
@@ -823,7 +839,7 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {/* Image area — no height/overflow constraint; page is what scrolls */}
+          {/* Image area — zoom/pan stays inside the annotator viewport */}
           <div className="bg-gray-50">
             {imageDetail ? (
               <ImageAnnotator
@@ -836,6 +852,7 @@ export default function DashboardPage() {
                 onSelectDetection={setSelectedId}
                 onAddDetection={handleAdd}
                 onDeleteDetection={handleDelete}
+                hideLegend
                 overlapRegions={
                   showOverlaps
                     ? overlaps
@@ -849,6 +866,21 @@ export default function DashboardPage() {
                 <div className="h-8 w-8 rounded-full border-4 border-blue-600 border-t-transparent animate-spin" />
               </div>
             )}
+          </div>
+
+          {/* Color legend — outside the image so it never covers eggs */}
+          <div className="px-4 py-2 bg-white border-t border-gray-200">
+            <AnnotatorLegend
+              showOverlap={showOverlaps && overlaps.some((o) => o.status !== "rejected")}
+              className="text-slate-600"
+              hint={
+                selectedDet
+                  ? undefined
+                  : addMode
+                  ? `Draw a box to add a ${EGG_LABEL[addType].toLowerCase()} egg · scroll wheel zooms the image`
+                  : "Click a box to select · scroll wheel zooms the image · drag to pan when zoomed"
+              }
+            />
           </div>
 
           {/* Selected-box action bar — sticks to bottom so it's always reachable */}
@@ -932,15 +964,6 @@ export default function DashboardPage() {
                   ✕ Remove
                 </button>
               </div>
-            </div>
-          )}
-
-          {/* Hint bar */}
-          {!selectedDet && (
-            <div className="sticky bottom-0 z-10 px-4 py-2 bg-slate-50 border-t border-gray-200 text-xs text-slate-400">
-              {addMode
-                ? `Draw a box on the canvas to add a ${EGG_LABEL[addType].toLowerCase()} egg (100% confidence) · switch the egg type next to Add mode`
-                : "Click a bounding box to select it · toggle + Add box to draw new ones"}
             </div>
           )}
         </div>
