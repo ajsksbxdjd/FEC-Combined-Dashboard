@@ -2,29 +2,43 @@
 
 Goal (2026-12-08): ship FEC Combined as an offline desktop app that stakeholders download and run on Windows (x64 and ARM) and Macs (Apple Silicon and Intel). No server, no internet.
 
-## Done and tested (on the Windows laptop)
+## When you wake up (2026-12-08)
+
+All builds passed on GitHub: Windows, Mac Apple Silicon, Mac Intel, and the combined Mac app (self-tested as both chips).
+Run: https://github.com/ajsksbxdjd/FEC-Combined-Dashboard/actions/runs/47894649363 (branch `desktop-app`, commit `c4df209`).
+
+1. **Download the files.** Open the run link above while logged in to GitHub, scroll to **Artifacts**, download:
+   - `FEC-Combined-Windows` (zip holding `FEC-Combined-Setup-Windows.exe` and `FEC-Combined-Windows.zip`)
+   - `FEC-Combined-Mac` (zip holding `FEC-Combined-Mac.dmg`)
+   Ignore `mac-arm64` / `mac-x86_64`: those are the halves the Mac app was made from. Artifacts are kept until 2027-03-07.
+2. **Try the Windows installer** on this laptop: run `FEC-Combined-Setup-Windows.exe` (SmartScreen: "More info" → "Run anyway"), open it from the Start menu, upload a small batch, close and reopen (the batch must still be there), and download the Excel/CSV report (a "Save as" box should appear; check the file is saved).
+3. **Get someone with a Mac to try the dmg** following `docs/INSTALL.md` (the first open needs "Open Anyway" in System Settings → Privacy & Security). This is the only thing no one has tried on a real Mac yet.
+4. **Then give stakeholders** the installer / dmg plus `docs/INSTALL.md`. For a numbered release, push a tag (`git tag v1.0.0; git push origin v1.0.0`): GitHub then builds again and makes a draft Release page with the three files attached.
+5. Optional: merge `desktop-app` into `main` when you're happy (the dev dashboard keeps working; see README).
+
+Note: an app started from inside the Claude app saves its data in Claude's own folder (`%LOCALAPPDATA%\Packages\Claude_...\LocalCache\Local\FEC Combined`), not the real one. Always test by double-clicking it yourself.
+
+## Done and tested
 
 | Piece | Where | Tested |
 |---|---|---|
 | Model runs with ONNX Runtime instead of PyTorch | `backend/ml/detector.py`, `backend/storage/models/combined.onnx` (from `tools/export_onnx.py`) | `tools/compare_onnx.py` on 920 photos (part 1, part 2, P1.5 hookworm test): **identical counts, 0 photos different**, max confidence difference 0.00001; 1.5–1.7x faster |
 | User data in the user's own folder | `backend/paths.py` (`FEC_DATA_DIR`) | from source and packaged |
 | Web pages exported as static files, served by the backend (no Node at run time) | `frontend/next.config.ts` (`npm run export`), `backend/main.py` | batch page moved to `/batches/view?id=N`; checked in a browser |
-| App window + launcher, "Save as" for reports, log file | `backend/desktop.py` | window opens and loads; part 1 ZIP: detection done 26 s after upload, overlap check 271 pairs (same as before) |
-| Windows build | `backend/fec_desktop.spec`, `tools/build_desktop.py` → `backend/dist/FEC-Combined-Windows.zip` (~99 MB) | built and self-tested on this laptop |
+| App window + launcher, "Save as" for reports, log file | `backend/desktop.py` | part 1 ZIP in the app (2026-12-08): 216 photos, detection done 24 s after upload, 271 overlap pairs / 58 duplicates (same as the dev dashboard); page can reach the Save-as bridge |
+| Windows build | `backend/fec_desktop.spec`, `tools/build_desktop.py` | built + self-tested locally and on GitHub |
+| Windows installer | `installer/windows.iss` (Inno Setup) | built on GitHub; not yet installed on a laptop |
+| Mac app for both chips | `installer/make_universal_mac.sh` | built on GitHub, self-tested as Apple Silicon and as Intel (Rosetta); not yet opened on a real Mac |
+| GitHub build | `.github/workflows/desktop.yml` | runs on every push to `desktop-app` and on `v*` tags; uses `macos-15` (GitHub retired `macos-14`) |
 | App icon | `tools/make_icons.py` → `backend/assets/` | |
 | Stakeholder install guide | `docs/INSTALL.md` | |
 
-## Written but NOT yet run
+## Still to check by hand
 
-- `.github/workflows/desktop.yml`: builds the Windows installer + zip and the Mac app (Apple Silicon + Intel combined into one `.dmg` by `installer/make_universal_mac.sh`), each with a self-test. Needs the code pushed to GitHub, then Actions → "Desktop app" → Run workflow.
-- `installer/windows.iss`: Windows installer (Inno Setup), built by the workflow.
-
-## Still to do
-
-1. Push, run the workflow, fix anything the Mac / installer jobs report.
-2. Try the Mac `.dmg` on a real Mac (the "Open Anyway" step in `docs/INSTALL.md`) and the Windows installer on another laptop.
-3. Manually check in the app window: drag-and-drop of photos, and the Excel / CSV "Save as" dialog.
-4. README: running from source now needs `backend/venv` from `requirements.txt` (onnxruntime, no torch); the old fec-analyser venv no longer works.
+- The Excel / CSV "Save as" dialog actually saving a file.
+- Drag-and-drop of photos onto the app window.
+- The installer on another Windows laptop (ideally an ARM one) and the dmg on a real Mac.
+- Optional clean-up: each batch writes overlap-check debug files (`overlap_debug/`, `overlap_debug_report.json`) into its folder; could be switched off in the app.
 
 ## Commands
 
@@ -33,6 +47,6 @@ Goal (2026-12-08): ship FEC Combined as an offline desktop app that stakeholders
 cd backend; py -3.12 -m venv venv; venv\Scripts\pip install -r requirements-desktop.txt; cd ..
 # try the app from source (needs: cd frontend; npm run export)
 backend\venv\Scripts\python backend\desktop.py
-# build the Windows app + self-test
+# build the Windows app + self-test locally
 backend\venv\Scripts\python tools\build_desktop.py
 ```
