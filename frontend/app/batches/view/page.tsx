@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { Suspense, useEffect, useState, useCallback, useRef } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   getBatchSummary,
@@ -16,6 +16,7 @@ import {
   renameBatch,
   getBatchStatus,
   downloadReport,
+  saveFile,
   runDedup,
   getDedupStatus,
   waitForDedup,
@@ -68,8 +69,19 @@ const EGG_BTN: Record<EggType, { on: string; dot: string }> = {
   trichuris: { on: "bg-cyan-600 text-white",  dot: "bg-cyan-500"  },
 };
 
+// The batch is chosen by ?id= (/batches/view?id=5), not by the path, so the
+// page can be exported as a plain file for the desktop app (npm run export).
+// useSearchParams needs a Suspense boundary in an exported page.
 export default function DashboardPage() {
-  const { id } = useParams<{ id: string }>();
+  return (
+    <Suspense fallback={null}>
+      <Dashboard />
+    </Suspense>
+  );
+}
+
+function Dashboard() {
+  const id = useSearchParams().get("id") ?? "";
   const batchId = Number(id);
   const router = useRouter();
 
@@ -416,12 +428,7 @@ export default function DashboardPage() {
   const handleDownload = async (format: "xlsx" | "csv") => {
     try {
       const blob = await downloadReport(batchId, format);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `batch-${batchId}-${summary?.batch_name?.replace(/\s+/g, "_") ?? ""}.${format}`;
-      a.click();
-      URL.revokeObjectURL(url);
+      await saveFile(blob, `batch-${batchId}-${summary?.batch_name?.replace(/\s+/g, "_") ?? ""}.${format}`);
     } catch (e) {
       alert(`Download failed: ${e instanceof Error ? e.message : String(e)}`);
     }

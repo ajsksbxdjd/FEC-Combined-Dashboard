@@ -1,9 +1,8 @@
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker, declarative_base
-from pathlib import Path
 
-BASE_DIR = Path(__file__).parent
-SQLALCHEMY_DATABASE_URL = f"sqlite:///{BASE_DIR / 'fec.db'}"
+from paths import DB_FILE
+SQLALCHEMY_DATABASE_URL = f"sqlite:///{DB_FILE}"
 
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL,

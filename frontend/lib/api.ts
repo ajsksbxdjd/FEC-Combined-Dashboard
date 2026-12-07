@@ -43,11 +43,16 @@ function isLocalNetwork(): boolean {
 /** True when the app is opened from another computer (uploads are shrunk and sent in groups). */
 export const usesRemoteUpload = () => !isLocalNetwork();
 
-const DIRECT_BACKEND =
-  process.env.NEXT_PUBLIC_API_URL ||
-  (typeof window !== "undefined"
-    ? `http://${window.location.hostname}:8001`
-    : "http://localhost:8001");
+// The desktop app (npm run export): the backend serves these pages itself, so
+// it is always the page's own address.
+const DESKTOP = process.env.NEXT_PUBLIC_DESKTOP === "1";
+
+const DIRECT_BACKEND = DESKTOP
+  ? ""
+  : process.env.NEXT_PUBLIC_API_URL ||
+    (typeof window !== "undefined"
+      ? `http://${window.location.hostname}:8001`
+      : "http://localhost:8001");
 
 // From another computer, photos are sent in groups of up to this size. Each
 // group is added to the batch as it arrives, so the server starts detecting
@@ -416,6 +421,31 @@ export const downloadReport = async (batchId: number, format: "xlsx" | "csv" = "
   if (!res.ok) throw new Error(`${res.status}: ${res.statusText}`);
   return res.blob();
 };
+
+/** The desktop app's window (backend/desktop.py) offers a native "Save as" dialog. */
+type DesktopApi = { save_file: (name: string, base64: string) => Promise<string | null> };
+const desktopApi = (): DesktopApi | undefined =>
+  typeof window !== "undefined"
+    ? (window as unknown as { pywebview?: { api?: DesktopApi } }).pywebview?.api
+    : undefined;
+
+/** Save a downloaded file: a "Save as" dialog in the desktop app, a normal browser download otherwise. */
+export async function saveFile(blob: Blob, filename: string): Promise<void> {
+  const api = desktopApi();
+  if (api?.save_file) {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    await api.save_file(filename, btoa(bin));
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 // ── Images ────────────────────────────────────────────────────────────────────
 

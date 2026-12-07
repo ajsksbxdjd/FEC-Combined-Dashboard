@@ -1,44 +1,46 @@
+"""
+Egg detection: the combined YOLOv8n model run with ONNX Runtime.
+
+The model is `storage/models/combined.onnx`, exported from `combined.pt`
+(combined3_fromG_v2_outputs/best.pt) by tools/export_onnx.py. ONNX Runtime
+replaces PyTorch + Ultralytics at run time: the desktop app is about a fifth
+of the size, and it runs on Windows (x64 and ARM) and Macs (Apple Silicon and
+Intel) without a GPU.
+
+Every step Ultralytics does around the model is done here the same way
+(Ultralytics 8.4.60, the version the dashboard's results were checked with):
+  - photo reading: cv2.imdecode, EXIF rotation applied (ultralytics.utils.patches.imread)
+  - resizing: LetterBox(auto=True): long side to imgsz, padded with grey 114
+    only up to a multiple of 32 (data/augment.py)
+  - BGR -> RGB, 0-1 floats
+  - boxes: best class per box, kept if its score > conf, per-class NMS at
+    IoU 0.7, at most 300 per photo (utils/nms.py), scaled back to the photo
+    (utils/ops.py scale_boxes)
+tools/compare_onnx.py checks that the boxes match the .pt model's.
+
+Any YOLO model works here if its class names contain "hookworm" and/or
+"trichur" ("ascaris" classes are recognised but never counted).
+"""
+import ast
 import os
 from concurrent.futures import ThreadPoolExecutor
-from functools import lru_cache
 from pathlib import Path
 
-MODELS_DIR = Path(__file__).parent.parent / "storage" / "models"
+import cv2
+import numpy as np
 
-# One combined model for both counted egg types:
-#   combined.pt — "combined3_fromG_best.pt": YOLOv8n with 3 classes (trichuris,
-#                 hookworm_egg, ascaris_egg), trained at 960 px, starting from
-#                 model G (the hookworm + Ascaris model) with the lab photos added.
-#                 It replaced the two-model setup (hookworm.pt at 640 + a 960
-#                 second check, and trichuris.pt at 960) on 2026-11-29 (run the
-#                 same way as the old hookworm model, see IMG_SIZE): on the
-#                 held-out P1.5 test set and the 138 held-out lab photos it missed
-#                 fewer hookworm eggs (4 vs 8), the same Trichuris eggs (6 vs 6), and
-#                 put far fewer wrong boxes on the lab photos' Ascaris eggs
-#                 (hookworm 0 vs 12, Trichuris 1 vs 44) (combined3_fromG_colab.ipynb).
-# Any YOLO model works here if its class names contain "hookworm" and/or
-# "trichur" ("ascaris" classes are recognised but never counted).
-MODEL_FILE = MODELS_DIR / "combined.pt"
+from paths import MODELS_DIR
 
-
-@lru_cache(maxsize=1)
-def _cuda_available() -> bool:
-    try:
-        import torch
-        return torch.cuda.is_available()
-    except Exception:
-        return False
-
+MODEL_FILE = MODELS_DIR / "combined.onnx"
 
 # ── Tunable parameters ────────────────────────────────────────────────────────
-# BATCH_SIZE: images per chunk in routers/inference.py (one DB commit + one
-#   progress update per chunk; the next chunk is decoded while this one runs).
-#   Each decoded 12 MP photo is ~37 MB of RAM, so keep it modest on CPU.
-BATCH_SIZE = 16 if _cuda_available() else 8
+# BATCH_SIZE: images per chunk in routers/inference.py and live.py (one DB
+#   commit + one progress update per chunk; the next chunk is decoded while this
+#   one runs). Each decoded 12 MP photo is ~37 MB of RAM, so keep it modest.
+BATCH_SIZE = 8
 
-# MODEL_BATCH: images per forward pass. Measured on the lab's 12 MP photos
-#   (16-core laptop CPU): batch 1 = 100 ms/img, 4 = 48 ms/img, 16 = 58 ms/img.
-MODEL_BATCH = 16 if _cuda_available() else 4
+# MODEL_BATCH: images per forward pass (same-shape photos only, see _predict_at).
+MODEL_BATCH = 4
 
 # DECODE_WORKERS: threads decoding JPEGs. A 12 MP photo takes ~175 ms to decode
 #   on one core, which used to be most of the inference time.
@@ -46,12 +48,8 @@ DECODE_WORKERS = max(1, min(8, (os.cpu_count() or 2) - 1))
 
 # IMG_SIZE: first-pass resolution, as in FEC Analyser. 640 instead of the
 #   model's 960 training resolution: the part 1 lab ZIP (216 photos) took 48 s
-#   of model time at 960 and ~12 s at 640 + the 960 second opinion below.
-#   Accuracy at the dashboard's rules was the same (2026-11-29): P1.5 hookworm
-#   test (590 photos, 385 eggs) 374 counted right / 15 wrong / 11 missed at
-#   640+960 vs 375 / 22 / 10 at 960; held-out lab photos 0 hookworm and 0
-#   trichuris counted (960: 1 trichuris). Trichuris counted on P1.5 (no labels
-#   to check): 265 vs 271.
+#   of model time at 960 and ~12 s at 640 + the 960 second opinion below, with
+#   the same accuracy at the dashboard's rules (2026-11-29, first combined model).
 IMG_SIZE = 640
 
 # SECOND_OPINION_SIZE: images with a hookworm / trichuris box are predicted
@@ -64,44 +62,46 @@ IMG_SIZE = 640
 SECOND_OPINION_SIZE = 960
 # ─────────────────────────────────────────────────────────────────────────────
 
-_model = None
+COUNTED = ("hookworm", "trichuris")
+NMS_IOU = 0.7            # Ultralytics' default NMS IoU
+SAME_EGG_IOU = 0.5       # two boxes this overlapping = the same egg
+MAX_DET = 300            # Ultralytics' default
+MAX_NMS = 30000
+MAX_WH = 7680            # class offset for per-class NMS (Ultralytics)
+PAD_VALUE = 114
+
+_session = None
+_names: dict[int, str] = {}
+_stride = 32
 _decoder = ThreadPoolExecutor(DECODE_WORKERS, thread_name_prefix="decode")
 
 
 def get_model():
-    """The combined model, loaded once."""
-    global _model
-    if _model is None:
-        try:
-            import torch
-            from ultralytics import YOLO
-        except ImportError as e:
-            raise RuntimeError(f"Missing dependency: {e}. Install ultralytics and torch.") from e
+    """The ONNX Runtime session, loaded once."""
+    global _session, _names, _stride
+    if _session is None:
+        import onnxruntime as ort
 
         if not MODEL_FILE.exists():
             raise FileNotFoundError(
-                f"Model not found at {MODEL_FILE}. Place {MODEL_FILE.name} in backend/storage/models/"
+                f"Model not found at {MODEL_FILE}. Run tools/export_onnx.py, or place "
+                f"{MODEL_FILE.name} in backend/storage/models/"
             )
-
-        gpu = _cuda_available()
-        device = "cuda" if gpu else "cpu"
-        print(f"[detector] Loading {MODEL_FILE.name} on {device}")
-
-        model = YOLO(str(MODEL_FILE))
-        model.to(device)
-        _class_species(model.names)  # raises if it counts neither egg type
-
-        if gpu:
-            # Let cuDNN auto-tune kernel selection for the fixed input shape.
-            # First batch is slightly slower while it benchmarks, then ~15% faster.
-            torch.backends.cudnn.benchmark = True
-
-        _model = model
+        print(f"[detector] Loading {MODEL_FILE.name} with ONNX Runtime {ort.__version__}")
+        opts = ort.SessionOptions()
+        opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        session = ort.InferenceSession(str(MODEL_FILE), opts, providers=["CPUExecutionProvider"])
+        meta = session.get_modelmeta().custom_metadata_map
+        names = {int(k): v for k, v in ast.literal_eval(meta["names"]).items()}
+        _class_species(names)  # raises if it counts neither egg type
+        _stride = int(ast.literal_eval(meta.get("stride", "32")))
+        _names = names
+        _session = session
         print(
-            f"[detector] Ready — {MODEL_FILE.name} {model.names}, device={device}, "
-            f"batch={BATCH_SIZE}, imgsz={IMG_SIZE}, half={gpu}"
+            f"[detector] Ready — {MODEL_FILE.name} {names}, device=cpu, "
+            f"batch={BATCH_SIZE}, imgsz={IMG_SIZE}, threads={os.cpu_count()}"
         )
-    return _model
+    return _session
 
 
 def load_models() -> None:
@@ -133,15 +133,88 @@ def _class_species(names: dict) -> dict[int, str | None]:
     return out
 
 
-COUNTED = ("hookworm", "trichuris")
-NMS_IOU = 0.7            # Ultralytics' default NMS IoU
-SAME_EGG_IOU = 0.5       # two boxes this overlapping = the same egg
+# ── box helpers (numpy versions of torchvision.ops.box_iou / nms) ─────────────
+
+def box_iou(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """IoU of every box in a (N, 4 xyxy) with every box in b (M, 4) -> (N, M)."""
+    area_a = (a[:, 2] - a[:, 0]) * (a[:, 3] - a[:, 1])
+    area_b = (b[:, 2] - b[:, 0]) * (b[:, 3] - b[:, 1])
+    lt = np.maximum(a[:, None, :2], b[None, :, :2])
+    rb = np.minimum(a[:, None, 2:], b[None, :, 2:])
+    wh = np.clip(rb - lt, 0, None)
+    inter = wh[..., 0] * wh[..., 1]
+    return inter / (area_a[:, None] + area_b[None, :] - inter)
 
 
-def _parse_results(results) -> list[list[dict]]:
+def nms(boxes: np.ndarray, scores: np.ndarray, iou_thres: float) -> np.ndarray:
+    """Greedy NMS like torchvision.ops.nms: indices kept, highest score first;
+    a box is dropped when its IoU with a kept box is > iou_thres."""
+    order = np.argsort(-scores, kind="stable")
+    keep = []
+    while order.size:
+        i = order[0]
+        keep.append(i)
+        if order.size == 1:
+            break
+        iou = box_iou(boxes[i : i + 1], boxes[order[1:]])[0]
+        order = order[1:][iou <= iou_thres]
+    return np.array(keep, dtype=np.int64)
+
+
+# ── pre / post-processing (as Ultralytics does it) ────────────────────────────
+
+def _letterbox(im: np.ndarray, imgsz: int) -> np.ndarray:
+    """LetterBox(new_shape=imgsz, auto=True, stride=32): Ultralytics' resize for a
+    single photo or a batch of same-shape photos."""
+    h, w = im.shape[:2]
+    r = min(imgsz / h, imgsz / w)
+    new_w, new_h = round(w * r), round(h * r)
+    dw, dh = (imgsz - new_w) % _stride, (imgsz - new_h) % _stride
+    dw, dh = dw / 2, dh / 2
+    if (w, h) != (new_w, new_h):
+        im = cv2.resize(im, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
+    top, bottom = round(dh - 0.1), round(dh + 0.1)
+    left, right = round(dw - 0.1), round(dw + 0.1)
+    return cv2.copyMakeBorder(im, top, bottom, left, right, cv2.BORDER_CONSTANT, value=(PAD_VALUE,) * 3)
+
+
+def _model_nms(pred: np.ndarray, conf_thres: float):
+    """Ultralytics non_max_suppression for one photo (agnostic=False, best class
+    only). pred: (4 + nc, N) raw model output. Returns xyxy (K, 4), conf (K,), cls (K,)."""
+    x = pred.T                                    # (N, 4 + nc)
+    scores = x[:, 4:]
+    cls = scores.argmax(1)
+    conf = scores[np.arange(len(x)), cls]
+    keep = conf > conf_thres
+    x, conf, cls = x[keep], conf[keep], cls[keep]
+    if not len(x):
+        return np.zeros((0, 4), np.float32), np.zeros(0, np.float32), np.zeros(0, np.int64)
+    xy, wh = x[:, :2], x[:, 2:4]
+    boxes = np.concatenate([xy - wh / 2, xy + wh / 2], 1)
+    if len(boxes) > MAX_NMS:
+        top = np.argsort(-conf, kind="stable")[:MAX_NMS]
+        boxes, conf, cls = boxes[top], conf[top], cls[top]
+    i = nms(boxes + cls[:, None] * MAX_WH, conf, NMS_IOU)[:MAX_DET]
+    return boxes[i], conf[i], cls[i]
+
+
+def _scale_boxes(boxes: np.ndarray, net_shape: tuple, img_shape: tuple) -> np.ndarray:
+    """Model-input box coordinates -> the photo's pixels (Ultralytics scale_boxes + clip)."""
+    gain = min(net_shape[0] / img_shape[0], net_shape[1] / img_shape[1])
+    pad_x = round((net_shape[1] - round(img_shape[1] * gain)) / 2 - 0.1)
+    pad_y = round((net_shape[0] - round(img_shape[0] * gain)) / 2 - 0.1)
+    boxes = boxes.copy()
+    boxes[:, [0, 2]] -= pad_x
+    boxes[:, [1, 3]] -= pad_y
+    boxes /= gain
+    boxes[:, [0, 2]] = boxes[:, [0, 2]].clip(0, img_shape[1])
+    boxes[:, [1, 3]] = boxes[:, [1, 3]].clip(0, img_shape[0])
+    return boxes
+
+
+def _parse_boxes(xyxy: np.ndarray, conf: np.ndarray, cls: np.ndarray, img_w: int, img_h: int) -> list[dict]:
     """
-    Convert ultralytics Results (predicted with agnostic_nms=False, so every
-    class keeps its own boxes) → list of detection dicts per image.
+    Turn one photo's boxes (per class, after the model's NMS) into detection dicts.
 
     Hookworm and trichuris boxes are counted; Ascaris boxes only take part
     (see 1 and 3); any other class is ignored entirely.
@@ -157,64 +230,53 @@ def _parse_results(results) -> list[list[dict]]:
        high one marks the egg as contested, which sends it to review instead
        of the auto-count (scoring.CONTESTED_ASCARIS / CONTESTED_RIVAL).
     """
-    import torch
-    from torchvision.ops import box_iou, nms
+    kind_of = _class_species(_names)
+    kinds_all = [kind_of.get(int(c)) for c in cls]
+    use = np.array([k in (*COUNTED, "ascaris") for k in kinds_all], dtype=bool)
+    xyxy, conf = xyxy[use].astype(np.float32), conf[use].astype(np.float32)
+    kinds = [k for k, u in zip(kinds_all, use) if u]
+    mask = {k: np.array([x == k for x in kinds], dtype=bool) for k in ("ascaris", *COUNTED)}
 
-    all_detections: list[list[dict]] = []
-    for result in results:
-        img_h, img_w = result.orig_shape[0], result.orig_shape[1]  # (H, W)
-        kind_of = _class_species(result.names)
-        cls_all = result.boxes.cls.cpu().long()
-        use = torch.tensor(
-            [kind_of.get(int(c)) in (*COUNTED, "ascaris") for c in cls_all], dtype=torch.bool
-        )
-        xyxy = result.boxes.xyxy.float().cpu()[use]
-        conf = result.boxes.conf.float().cpu()[use]
-        cls = cls_all[use]
-        kinds = [kind_of.get(int(c)) for c in cls]
-        mask = {k: torch.tensor([x == k for x in kinds], dtype=torch.bool) for k in ("ascaris", *COUNTED)}
+    def same_egg_max(k: int, kind: str) -> float | None:
+        m = mask[kind]
+        if not m.any():
+            return None
+        same = box_iou(xyxy[k : k + 1], xyxy[m])[0] >= SAME_EGG_IOU
+        return float(conf[m][same].max()) if same.any() else None
 
-        def same_egg_max(k: int, kind: str) -> float | None:
-            m = mask[kind]
-            if not m.any():
-                return None
-            same = box_iou(xyxy[k : k + 1], xyxy[m])[0] >= SAME_EGG_IOU
-            return float(conf[m][same].max()) if same.any() else None
+    dets: list[dict] = []
+    kept: list[tuple[int, str]] = []
+    for k in nms(xyxy, conf, NMS_IOU).tolist():      # sorted by confidence, high → low
+        kind = kinds[k]
+        if kind not in COUNTED:
+            continue  # e.g. an Ascaris egg: the model saw it, but it is not counted
+        rival = "trichuris" if kind == "hookworm" else "hookworm"
+        # Same egg already kept as the other species (higher score): skip
+        if any(
+            kk != kind and float(box_iou(xyxy[k : k + 1], xyxy[j : j + 1])[0, 0]) >= SAME_EGG_IOU
+            for j, kk in kept
+        ):
+            continue
+        kept.append((k, kind))
+        x1, y1, x2, y2 = (float(v) for v in xyxy[k])
+        dets.append({
+            "egg_type":     kind,
+            "x_center":     ((x1 + x2) / 2) / img_w,
+            "y_center":     ((y1 + y2) / 2) / img_h,
+            "width":        (x2 - x1) / img_w,
+            "height":       (y2 - y1) / img_h,
+            "confidence":   float(conf[k]),
+            "ascaris_conf": same_egg_max(k, "ascaris"),
+            "rival_conf":   same_egg_max(k, rival),
+        })
+    return dets
 
-        dets: list[dict] = []
-        kept: list[tuple[int, str]] = []
-        for k in nms(xyxy, conf, NMS_IOU).tolist():      # sorted by confidence, high → low
-            kind = kinds[k]
-            if kind not in COUNTED:
-                continue  # e.g. an Ascaris egg: the model saw it, but it is not counted
-            rival = "trichuris" if kind == "hookworm" else "hookworm"
-            # Same egg already kept as the other species (higher score): skip
-            if any(
-                kk != kind and float(box_iou(xyxy[k : k + 1], xyxy[j : j + 1])[0, 0]) >= SAME_EGG_IOU
-                for j, kk in kept
-            ):
-                continue
-            kept.append((k, kind))
-            x1, y1, x2, y2 = xyxy[k].tolist()
-            dets.append({
-                "egg_type":     kind,
-                "x_center":     ((x1 + x2) / 2) / img_w,
-                "y_center":     ((y1 + y2) / 2) / img_h,
-                "width":        (x2 - x1) / img_w,
-                "height":       (y2 - y1) / img_h,
-                "confidence":   float(conf[k]),
-                "ascaris_conf": same_egg_max(k, "ascaris"),
-                "rival_conf":   same_egg_max(k, rival),
-            })
-        all_detections.append(dets)
-    return all_detections
 
+# ── public API ────────────────────────────────────────────────────────────────
 
 def _decode(path: str):
-    # Same reader Ultralytics uses for a path input (EXIF rotation applied), so
-    # detections are identical to passing the path — verified on the lab photos.
-    from ultralytics.utils.patches import imread
-    im = imread(path)
+    # Same as Ultralytics' imread for a path input: EXIF rotation applied.
+    im = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_COLOR)
     if im is None:
         raise RuntimeError(f"could not read image {Path(path).name}")
     return im
@@ -231,12 +293,10 @@ def predict_images(images: list) -> list[list[dict]]:
     at IMG_SIZE, then images with a box again at SECOND_OPINION_SIZE.
     Returns one list of detection dicts per image (same order).
 
-    Only images with the SAME shape share a forward pass. Ultralytics pads a
-    mixed-shape batch to a square but a single image (or a same-shape batch)
-    only to the nearest stride, and that changes confidences. Grouping by
-    shape makes every image's result identical to predicting it alone, which
-    is how the model was evaluated. (The lab ZIP mixes 4096x3072 JPGs,
-    4032x3024 / 5712x4284 HEICs and both orientations, so this matters.)
+    Only images with the SAME shape share a forward pass, so every image's
+    result is identical to predicting it alone (Ultralytics pads a mixed-shape
+    batch to a square, and that changes confidences; the lab ZIP mixes 4096x3072
+    JPGs, 4032x3024 / 5712x4284 HEICs and both orientations).
     """
     out = _predict_at(images, list(range(len(images))), IMG_SIZE, conf=0.25)
 
@@ -258,8 +318,8 @@ def predict_images(images: list) -> list[list[dict]]:
 
 def _predict_at(images: list, idxs: list[int], imgsz: int, conf: float) -> dict[int, list[dict]]:
     """Predict images[idxs] at one resolution; images of the same shape share a forward pass."""
-    model = get_model()
-    gpu = _cuda_available()
+    session = get_model()
+    input_name = session.get_inputs()[0].name
     out: dict[int, list[dict]] = {}
 
     by_shape: dict[tuple, list[int]] = {}
@@ -272,34 +332,26 @@ def _predict_at(images: list, idxs: list[int], imgsz: int, conf: float) -> dict[
     ]
 
     for group in groups:
-        results = model(
-            [images[i] for i in group],
-            imgsz=imgsz,
-            conf=conf,
-            half=gpu,       # FP16 on GPU: ~2× faster, negligible accuracy loss
-            # Per-class boxes; _parse_results does the cross-class NMS itself so it
-            # can also read the Ascaris / other-species score of each egg.
-            agnostic_nms=False,
-            verbose=False,
-            stream=False,   # False is faster for known-size chunks
-        )
-        for i, dets in zip(group, _parse_results(results)):
-            out[i] = dets
+        boxed = np.stack([_letterbox(images[i], imgsz) for i in group])   # (B, H, W, 3) BGR
+        x = np.ascontiguousarray(boxed[..., ::-1].transpose(0, 3, 1, 2)).astype(np.float32) / 255
+        preds = session.run(None, {input_name: x})[0]                     # (B, 4 + nc, N)
+        net_shape = x.shape[2:]
+        for i, pred in zip(group, preds):
+            h, w = images[i].shape[:2]
+            xyxy, c, cls = _model_nms(pred, conf)
+            out[i] = _parse_boxes(_scale_boxes(xyxy, net_shape, (h, w)), c, cls, w, h)
     return out
 
 
 def _best_match(det: dict, others: list[dict], w: int, h: int) -> float:
     """Highest confidence among `others` boxes of the same egg type on the same
     egg (IoU >= SAME_EGG_IOU), else 0."""
-    import torch
-    from torchvision.ops import box_iou
-
     others = [o for o in others if o["egg_type"] == det["egg_type"]]
     if not others:
         return 0.0
     xyxy = lambda d: [(d["x_center"] - d["width"] / 2) * w, (d["y_center"] - d["height"] / 2) * h,
                       (d["x_center"] + d["width"] / 2) * w, (d["y_center"] + d["height"] / 2) * h]
-    iou = box_iou(torch.tensor([xyxy(det)]), torch.tensor([xyxy(o) for o in others]))[0]
+    iou = box_iou(np.array([xyxy(det)], np.float32), np.array([xyxy(o) for o in others], np.float32))[0]
     same = [o["confidence"] for o, v in zip(others, iou.tolist()) if v >= SAME_EGG_IOU]
     return max(same, default=0.0)
 

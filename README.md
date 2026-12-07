@@ -6,7 +6,7 @@ A full-stack web application for automated **hookworm** and **Trichuris** (whipw
 
 ## What it does
 
-- **Two egg types, one model**: `backend/storage/models/combined.pt` (`combined3_fromG_v2_outputs/best.pt`, YOLOv8n, classes trichuris / hookworm_egg / ascaris_egg) runs on every image at 640 px, then again at 960 px (its training resolution) only on images with a box, the same way FEC Analyser runs its model. Ascaris eggs are recognised but never counted.
+- **Two egg types, one model**: `backend/storage/models/combined.onnx` (exported from `combined.pt` = `combined3_fromG_v2_outputs/best.pt` by `tools/export_onnx.py`, run with ONNX Runtime, no PyTorch; YOLOv8n, classes trichuris / hookworm_egg / ascaris_egg) runs on every image at 640 px, then again at 960 px (its training resolution) only on images with a box, the same way FEC Analyser runs its model. Ascaris eggs are recognised but never counted.
   - v2 was retrained on lab photos whose labels were checked egg by egg and photo by photo (`tools/build_lab_dataset_v2.py`). The first combined model (v1) learned from labels that called every lab egg Ascaris and counted 0 Trichuris on lab slides. On the 138 held-out lab photos at the dashboard's 0.70 threshold, v2 counts 55 of 61 Trichuris eggs (1 wrong). v1 counted 0 and the old two models counted 27. Hookworm on the P1.5 test is unchanged: 375 of 385 eggs counted with v2, 374 with v1.
   - The combined model replaced the two-model setup (`hookworm.pt` at 640 px + a 960 px second check, and `trichuris.pt` at 960 px) on 2026-11-29. Only `combined.pt` is in the repository; the older model files are kept outside it.
   - Swap the file to change models; any model with a class named like `hookworm` / `trichuris` works.
@@ -33,7 +33,8 @@ A full-stack web application for automated **hookworm** and **Trichuris** (whipw
 |---|---|
 | Backend API | FastAPI 0.115, Uvicorn, Python 3.10+ |
 | Database | SQLite via SQLAlchemy 2.0 |
-| ML inference | Ultralytics YOLOv8n: `combined.pt` (trichuris + hookworm + Ascaris) |
+| ML inference | YOLOv8n `combined.onnx` (trichuris + hookworm + Ascaris) on ONNX Runtime, CPU |
+| Desktop app | pywebview window + PyInstaller (Windows .exe / installer, Mac .app / .dmg) |
 | Frontend | Next.js 15, React 19, TypeScript |
 | Styling | Tailwind CSS v4, lucide-react |
 
@@ -65,7 +66,8 @@ FEC-Combined-Dashboard/
 │   │   └── overlap.py       # Photo-to-photo matching for the overlap check
 │   └── storage/
 │       ├── models/
-│       │   └── combined.pt  # the model (v2): trichuris + hookworm + Ascaris, 640 px + 960 px second look
+│       │   ├── combined.onnx # the model the app runs (v2): trichuris + hookworm + Ascaris, 640 px + 960 px second look
+│       │   └── combined.pt   # the same model for PyTorch (source for tools/export_onnx.py)
 │       ├── uploads/         # uploaded images (created automatically, not in git)
 │       └── ...              # fec.db, the SQLite database, is in backend/ (created automatically, not in git)
 ├── tools/                   # Scripts used to recheck the lab labels and build the v2 training notebook (not needed to run the app)
@@ -74,8 +76,8 @@ FEC-Combined-Dashboard/
     │   ├── layout.tsx        # Root layout (Navbar, Inter font)
     │   └── batches/
     │       ├── page.tsx      # Workspace: upload + recent analyses
-    │       └── [id]/
-    │           └── page.tsx  # Dashboard + review annotator
+    │       └── view/
+    │           └── page.tsx  # Dashboard + review annotator (/batches/view?id=N)
     ├── components/
     │   ├── ImageAnnotator.tsx  # CSS overlay annotator
     │   ├── ChecklistPanel.tsx  # Image list sidebar
@@ -119,7 +121,7 @@ npm install
 
 Then start it as in [Running the app](#running-the-app-every-time): `uvicorn main:app --host 0.0.0.0 --port 8001` in `backend` (venv active) and `npm run dev` in `frontend`, and open http://localhost:3001.
 
-The model (`backend/storage/models/combined.pt`, 6 MB) comes with the clone. The database and the uploads folder are created the first time the backend starts, so a fresh clone starts with no batches.
+The model (`backend/storage/models/combined.onnx`, 12 MB) comes with the clone. The database and the uploads folder are created the first time the backend starts, so a fresh clone starts with no batches.
 
 ---
 
@@ -173,11 +175,7 @@ You'll know it worked when `(venv)` appears at the start of your terminal prompt
 pip install -r requirements.txt
 ```
 
-> This installs FastAPI, Uvicorn, SQLAlchemy, Ultralytics YOLOv8 (with PyTorch), pandas, Pillow, and everything else the backend needs. Takes a few minutes the first time — you will not need to run this again unless `requirements.txt` changes.
-
-> **Linux without an NVIDIA GPU (e.g. a cloud VM):** install the CPU-only PyTorch first, or pip downloads the CUDA build (several GB) for nothing:
-> `pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu`, then `pip install -r requirements.txt`.
-> On Windows and Mac the normal install is already the right one.
+> This installs FastAPI, Uvicorn, SQLAlchemy, ONNX Runtime, OpenCV, Pillow, and everything else the backend needs (no PyTorch: about 150 MB). You will not need to run this again unless `requirements.txt` changes. An environment made for the old PyTorch version (e.g. FEC Analyser's) no longer works: it has no `onnxruntime`.
 
 ---
 
@@ -285,16 +283,37 @@ Open **http://localhost:3001** once yourself so the pages are compiled before te
 
 ---
 
-## GPU vs CPU inference
+## Performance settings
 
-The backend auto-detects CUDA. If you have a compatible NVIDIA GPU with the CUDA toolkit installed, inference runs on the GPU (much faster). Otherwise it falls back to CPU — no config changes needed.
-
-Watch the backend terminal when you submit a batch; it will log `device=cuda` or `device=cpu`.
+The model runs on the CPU with ONNX Runtime, on every kind of laptop (Windows x64 / ARM, Apple Silicon and Intel Macs). It gives the same boxes as the PyTorch model (checked on 920 photos with `tools/compare_onnx.py`) and is about 1.5x faster on CPU.
 
 To tune performance, edit `backend/ml/detector.py`:
-- `BATCH_SIZE` — images decoded and processed per chunk (16 on a GPU, 8 on CPU)
-- `MODEL_BATCH` — images per forward pass (16 on a GPU, 4 on CPU; lower this on low-VRAM machines)
+- `BATCH_SIZE` — images decoded and processed per chunk (8)
+- `MODEL_BATCH` — images per forward pass (4)
 - `IMG_SIZE` — first-pass resolution (default 640; photos with a box are checked again at `SECOND_OPINION_SIZE`, 960)
+
+To use a newly trained model: put its `best.pt` in as `backend/storage/models/combined.pt`, run `tools/export_onnx.py` (instructions inside; it needs its own environment with Ultralytics), then check it with `tools/compare_onnx.py`.
+
+---
+
+## Desktop app (offline, for stakeholders)
+
+The same dashboard as an app people install on their own laptop: its own window, no internet, server, Python, Node or terminal. Stakeholders follow [docs/INSTALL.md](docs/INSTALL.md). Their batches are saved in their own app-data folder (`%LOCALAPPDATA%\FEC Combined` / `~/Library/Application Support/FEC Combined`). Status and next steps: [docs/DESKTOP_APP_STATUS.md](docs/DESKTOP_APP_STATUS.md).
+
+**Build it for every system (recommended):** push to GitHub, then **Actions → Desktop app → Run workflow** (or push a tag like `v1.0.0` for a draft Release). It builds and self-tests:
+- `FEC-Combined-Setup-Windows.exe` and `FEC-Combined-Windows.zip`: Windows (x64; ARM laptops run it through Windows' emulation)
+- `FEC-Combined-Mac.dmg`: one app for Apple Silicon and Intel Macs
+
+**Build it on this computer** (only for this computer's system):
+
+```powershell
+cd backend; py -3.12 -m venv venv; venv\Scripts\pip install -r requirements-desktop.txt; cd ..
+backendenv\Scripts\python toolsuild_desktop.py
+```
+
+The result is `backend/dist/FEC-Combined-Windows.zip` (about 100 MB). To try the app without packaging: `cd frontend; npm run export`, then `backendenv\Scripts\python backend\desktop.py`.
+
+The apps are not code-signed (that needs paid Apple / Windows certificates), so Windows and macOS ask once before the first start; `docs/INSTALL.md` shows what to click.
 
 ---
 
@@ -302,7 +321,7 @@ To tune performance, edit `backend/ml/detector.py`:
 
 | Problem | Fix |
 |---|---|
-| `Model not found at ...combined.pt` | The clone is incomplete: check that `backend/storage/models/combined.pt` exists (6 MB); if not, `git pull` again |
+| `Model not found at ...combined.onnx` | The clone is incomplete: check that `backend/storage/models/combined.onnx` exists (12 MB); if not, `git pull` again |
 | Port 8001 or 3001 already in use | Another copy is still running: close its terminal, or stop it with Ctrl+C |
 | `ModuleNotFoundError` when starting backend | Virtual environment not activated — run `venv\Scripts\activate` (Windows) or `source venv/bin/activate` (Mac/Linux) before `uvicorn` |
 | Frontend shows network errors | Make sure the backend is running on port 8001 before opening the browser |

@@ -1,0 +1,4 @@
+# The desktop app: the backend plus its own window and the packager.
+-r requirements.txt
+pywebview>=5.3          # app window (Edge WebView2 on Windows, WebKit on Mac)
+pyinstaller>=6.10       # builds the .exe / .app

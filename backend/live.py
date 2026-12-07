@@ -31,13 +31,12 @@ from __future__ import annotations
 import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
-from pathlib import Path
 
 from sqlalchemy.orm import Session
 
 from models import Batch, Image
 
-STORAGE_ROOT = Path(__file__).parent / "storage"
+from paths import STORAGE_ROOT
 
 # A worker whose batch gets no new photos for this long stops (its matcher is
 # kept, so a later upload or /run-inference carries on where it left off).

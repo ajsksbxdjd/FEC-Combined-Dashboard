@@ -48,7 +48,7 @@ export default function WorkspacePage() {
   useEffect(() => { refresh(); }, [refresh]);
 
   const handleDone = (batchId: number) => {
-    router.push(`/batches/${batchId}`);
+    router.push(`/batches/view?id=${batchId}`);
   };
 
   const handleDelete = async (id: number) => {
@@ -144,7 +144,7 @@ export default function WorkspacePage() {
                       return (
                         <tr
                           key={b.id}
-                          onClick={() => router.push(`/batches/${b.id}`)}
+                          onClick={() => router.push(`/batches/view?id=${b.id}`)}
                           className="cursor-pointer hover:bg-slate-50 transition-colors"
                         >
                           {/* Sample */}

@@ -17,13 +17,12 @@ counting toward the egg total / EPG but stay visible and reversible in the UI.
 
 import json
 import threading
-from pathlib import Path
 
 from sqlalchemy.orm import Session
 
 from models import Batch, Detection, Image, ImageOverlap
 
-STORAGE_ROOT = Path(__file__).parent / "storage"
+from paths import STORAGE_ROOT
 
 OVERLAP_STATUSES = ("auto", "confirmed", "rejected")
 

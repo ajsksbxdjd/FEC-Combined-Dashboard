@@ -26,4 +26,15 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// `npm run export` (the desktop app): plain HTML/JS files in out/, which the
+// backend serves itself (backend/main.py), so the app needs no Node or proxy.
+// trailingSlash: each page becomes folder/index.html, which the backend's
+// static file server finds for /batches/ and /batches/view/.
+const desktopConfig: NextConfig = {
+  output: "export",
+  trailingSlash: true,
+  images: { unoptimized: true },
+  env: { NEXT_PUBLIC_DESKTOP: "1" },
+};
+
+export default process.env.npm_lifecycle_event === "export" ? desktopConfig : nextConfig;

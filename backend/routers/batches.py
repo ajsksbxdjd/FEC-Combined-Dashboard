@@ -42,7 +42,7 @@ from schemas import (
 
 router = APIRouter(prefix="/api/batches", tags=["batches"])
 
-STORAGE_ROOT = Path(__file__).parent.parent / "storage"
+from paths import STORAGE_ROOT
 ALLOWED_EXTS = {".jpg", ".jpeg", ".png"} | HEIC_EXTS  # HEIC is converted to JPEG on upload
 MAX_FILE_SIZE = 50 * 1024 * 1024  # 50 MB per image
 MAX_IMAGES = 500  # per batch; keep in sync with MAX_IMAGES in frontend/components/BatchUpload.tsx

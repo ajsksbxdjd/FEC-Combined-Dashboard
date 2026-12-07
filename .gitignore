@@ -4,8 +4,12 @@ backend/storage/*
 !backend/storage/models/
 backend/storage/models/*
 !backend/storage/models/combined.pt
+!backend/storage/models/combined.onnx
 backend/venv/
 backend/.venv/
+# desktop app builds (tools/build_desktop.py)
+backend/build/
+backend/dist/
 backend/fec.db
 *.db
 
