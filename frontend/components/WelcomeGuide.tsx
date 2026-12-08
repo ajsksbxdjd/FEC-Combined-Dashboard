@@ -2,10 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { PHOTOS_DELETED_AFTER_CHECK } from "@/lib/api";
-import {
-  CheckCircle2, Download, FlaskConical, Laptop, Search, UploadCloud, X,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { X } from "lucide-react";
 
 const SEEN_KEY = "fec-welcome-guide-seen";
 
@@ -25,64 +22,84 @@ export function useWelcomeGuide() {
   return { open, close, show };
 }
 
-type Step = { Icon: LucideIcon; title: string; points: string[] };
+// Screenshots of the app with the red marks: frontend/public/guide (made with
+// the scripts described in docs/DESKTOP_APP_STATUS.md). The numbers in `marks`
+// match the red numbered circles in the picture.
+type Shot = { src: string; alt: string; maxW?: number };
+type Step = { title: string; intro?: string; shots: Shot[]; marks?: string[]; note?: string };
 
 const STEPS: Step[] = [
   {
-    Icon: Laptop,
     title: "Welcome to FEC Combined",
-    points: [
-      "FEC Combined finds hookworm and Trichuris eggs in Kato-Katz photos and works out the EPG.",
-      "Everything runs on this laptop. No internet is needed and your photos never leave the computer.",
-      "This short guide shows the five steps. You can open it again any time with “How it works”.",
-    ],
+    intro: "FEC Combined finds hookworm and Trichuris eggs in Kato-Katz photos and works out the EPG. "
+      + "Everything runs on this laptop: no internet is needed and your photos never leave the computer.",
+    shots: [{ src: "/guide/0-welcome.jpg", alt: "A finished batch with its egg counts and EPG" }],
+    note: "This guide shows the steps with pictures. Open it again any time with “How it works” at the top right.",
   },
   {
-    Icon: UploadCloud,
     title: "1. Start an analysis",
-    points: [
-      "Under New analysis, type a sample label (for example the slide or participant ID).",
+    shots: [{ src: "/guide/1-start.jpg", alt: "The New analysis box", maxW: 330 }],
+    marks: [
+      "Type a sample label, for example the slide or participant ID.",
       "Check the EPG multiplier: 24 is the standard 41.7 mg Kato-Katz template.",
-      "Drag the photos (or a ZIP of photos) into the box, or click it to choose them. Then click Start analysis.",
+      "Drag the photos (or a ZIP of photos) into this box, or click it to choose them.",
+      "Click Start analysis.",
     ],
   },
   {
-    Icon: FlaskConical,
     title: "2. Let it count",
-    points: [
-      "The app looks for eggs in every photo. A batch of about 200 photos takes from under a minute to a few minutes.",
-      "Next it checks for overlapping photos, so an egg seen twice is only counted once.",
-      "When the green bar says “Overlap check finished”, the totals and EPG are final.",
+    intro: "The app looks for eggs in every photo. About 200 photos take from under a minute to a few minutes.",
+    shots: [
+      { src: "/guide/2-counting.jpg", alt: "Progress while the eggs are counted", maxW: 420 },
+      { src: "/guide/3-final.jpg", alt: "The green bar: Overlap check finished" },
+    ],
+    note: "Then it checks for overlapping photos so an egg is only counted once. "
+      + "When the green bar says “Overlap check finished”, the totals and EPG are final.",
+  },
+  {
+    title: "3. Check the eggs",
+    shots: [{ src: "/guide/4-review.jpg", alt: "Checking a photo" }],
+    marks: [
+      "Photos with boxes to check are listed first. Click a photo to open it.",
+      "Amber boxes are eggs the app isn't sure about. Click the box.",
+      "Click Confirm if it is an egg, switch the egg type, or Remove it if it isn't.",
+      "When a photo is done, click Mark reviewed.",
+      "Missed an egg? Click Add box and draw a box around it.",
     ],
   },
   {
-    Icon: Search,
-    title: "3. Check the results",
-    points: [
-      "The list on the left shows every photo; photos with boxes to review come first.",
-      "Amber boxes are eggs the app isn't sure about: click one, then ✓ Confirm or ✕ Remove.",
-      "Missed an egg? Use Add box and draw it. Mark each photo as reviewed when you're done with it.",
-    ],
-  },
-  {
-    Icon: Download,
     title: "4. Download the report",
-    points: [
-      "Click Excel (formatted) or CSV at the top of the batch. The app asks where to save the file.",
-      "The report has the egg counts, EPG and WHO intensity for both egg types, and a row per photo.",
+    shots: [{ src: "/guide/5-download.jpg", alt: "The Excel and CSV buttons" }],
+    marks: [
+      "Excel: the formatted report (counts, EPG and WHO intensity for both egg types, a row per photo).",
+      "CSV: the same numbers as a plain table.",
     ],
+    note: "The app asks where to save the file.",
   },
 ];
 
 const FINISH_STEP: Step = {
-  Icon: CheckCircle2,
   title: "5. Finish the batch",
-  points: [
-    "The app doesn't keep photos. When you've finished checking, click Finish batch (or just leave the batch: the app asks you).",
-    "Finishing deletes the batch's photos to save space. The counts, EPG and report stay, and you can still download the report later.",
-    "After that you can't look at the photos or change the boxes again, so only finish when the checking is really done.",
+  intro: "The app doesn't keep photos. When you've finished checking, click Finish batch. "
+    + "Leaving the batch asks you the same question.",
+  shots: [
+    { src: "/guide/6-finish-button.jpg", alt: "The Finish batch button", maxW: 560 },
+    { src: "/guide/6-finish-question.jpg", alt: "The question before the photos are deleted", maxW: 380 },
   ],
+  marks: [
+    "Yes: the batch's photos are deleted. The counts, EPG and report stay, and you can still download the report.",
+    "No: go back and keep checking. Nothing is deleted.",
+  ],
+  note: "After finishing you can't look at the photos or change the boxes again, so only finish when the checking is done.",
 };
+
+function Mark({ n }: { n: number }) {
+  return (
+    <span className="inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-red-600 text-xs font-bold text-white">
+      {n}
+    </span>
+  );
+}
 
 export default function WelcomeGuide({ onClose }: { onClose: () => void }) {
   const steps = PHOTOS_DELETED_AFTER_CHECK ? [...STEPS, FINISH_STEP] : STEPS;
@@ -101,29 +118,48 @@ export default function WelcomeGuide({ onClose }: { onClose: () => void }) {
   }, [onClose, steps.length]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true">
-      <div className="relative w-full max-w-lg rounded-2xl bg-white shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" role="dialog" aria-modal="true">
+      <div className="relative flex max-h-[94vh] w-full max-w-4xl flex-col rounded-2xl bg-white shadow-xl">
         <button
           onClick={onClose}
           aria-label="Close"
           className="absolute right-4 top-4 text-slate-400 hover:text-slate-600"
         >
-          <X size={18} />
+          <X size={20} />
         </button>
 
-        <div className="p-7 pb-5 min-h-[300px]">
-          <div className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-            <step.Icon size={22} />
-          </div>
-          <h2 className="text-xl font-bold text-slate-900 mb-3">{step.title}</h2>
-          <ul className="space-y-2.5">
-            {step.points.map((p) => (
-              <li key={p} className="flex gap-2.5 text-sm text-slate-600 leading-relaxed">
-                <span className="mt-[7px] h-1.5 w-1.5 rounded-full bg-blue-500 flex-shrink-0" />
-                <span>{p}</span>
-              </li>
+        <div className="overflow-y-auto px-7 pt-6 pb-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            How it works · {i + 1} of {steps.length}
+          </p>
+          <h2 className="mt-1 text-2xl font-bold text-slate-900">{step.title}</h2>
+          {step.intro && <p className="mt-2 text-sm leading-relaxed text-slate-600">{step.intro}</p>}
+
+          <div className={`mt-4 grid gap-4 ${step.shots.length > 1 ? "items-center" : ""}`}>
+            {step.shots.map((s) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                key={s.src}
+                src={s.src}
+                alt={s.alt}
+                // short enough that the numbered notes below stay on screen
+                style={{ maxWidth: s.maxW ?? "100%", maxHeight: step.shots.length > 1 ? "27vh" : "50vh" }}
+                className="mx-auto w-auto rounded-xl border border-gray-200 shadow-sm"
+              />
             ))}
-          </ul>
+          </div>
+
+          {step.marks && (
+            <ol className="mt-4 space-y-2">
+              {step.marks.map((m, n) => (
+                <li key={m} className="flex items-start gap-2.5 text-sm leading-relaxed text-slate-700">
+                  <Mark n={n + 1} />
+                  <span className="pt-0.5">{m}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+          {step.note && <p className="mt-3 text-sm leading-relaxed text-slate-500">{step.note}</p>}
         </div>
 
         <div className="flex items-center justify-between border-t border-gray-100 px-7 py-4">

@@ -21,7 +21,7 @@ Note: an app started from inside the Claude app saves its data in Claude's own f
 ## Latest changes (2026-12-08, afternoon)
 
 - **Photos are not kept** (stakeholder choice "B"): when a batch is checked, *Finish batch* (or leaving the batch, which asks first) deletes its photos; counts, EPG and the Excel/CSV report stay. The batch list shows *Not finished* / *Finished*. Closing the window on an unfinished batch asks first and deletes nothing. Backend: `POST /api/batches/{id}/finish`, `batches.photos_deleted`. Only in the desktop app; the dev dashboard keeps photos.
-- **Welcome guide** on first start (and *How it works* button): `frontend/components/WelcomeGuide.tsx`.
+- **Welcome guide** on first start (and *How it works* button): `frontend/components/WelcomeGuide.tsx`, with screenshots of the app marked in red (`frontend/public/guide/`). To redo the screenshots after a UI change: run the backend with a test batch on port 8790, then `tools/guide_screenshots/capture.py <photos.zip>` and `annotate.py frontend/public/guide` (needs `pip install playwright`; uses Edge).
 - **Stale page after an update** fixed (`Cache-Control` in `backend/main.py`, cache clear in `backend/desktop.py`).
 - Tested in the browser and a real app window (leave prompt, keep checking, finish → photos deleted, reports still download, close warning on/off). Not yet tried from the installer.
 - To do: build from the latest commit (GitHub run on push), replace the Drive files, update the Word install guide (photos part).
