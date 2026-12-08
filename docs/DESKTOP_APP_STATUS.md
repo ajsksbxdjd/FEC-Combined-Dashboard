@@ -36,7 +36,7 @@ Note: an app started from inside the Claude app saves its data in Claude's own f
 | App window + launcher, "Save as" for reports, log file | `backend/desktop.py` | part 1 ZIP in the app (2026-12-08): 216 photos, detection done 24 s after upload, 271 overlap pairs / 58 duplicates (same as the dev dashboard); page can reach the Save-as bridge |
 | Windows build | `backend/fec_desktop.spec`, `tools/build_desktop.py` | built + self-tested locally and on GitHub |
 | Windows installer | `installer/windows.iss` (Inno Setup) | built on GitHub; not yet installed on a laptop |
-| Mac app for both chips | `installer/make_universal_mac.sh` | built on GitHub, self-tested as Apple Silicon and as Intel (Rosetta); not yet opened on a real Mac |
+| Mac app for both chips | `installer/make_universal_mac.sh` | built on GitHub, self-tested as Apple Silicon and as Intel (Rosetta); first real-Mac test (Apple Silicon, 2026-12-08) asked to install Rosetta because the launcher was a shell script; now a small program built for both chips (`installer/mac_launcher.c`) |
 | GitHub build | `.github/workflows/desktop.yml` | runs on every push to `desktop-app` and on `v*` tags; uses `macos-15` (GitHub retired `macos-14`) |
 | App icon | `tools/make_icons.py` → `backend/assets/` | |
 | Stakeholder install guide | `docs/INSTALL.md` | |

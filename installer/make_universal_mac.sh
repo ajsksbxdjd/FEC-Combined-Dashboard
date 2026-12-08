@@ -19,15 +19,14 @@ ditto "$X86" "$APP/Contents/Resources/x86_64/FEC Combined.app"
 cp "$ARM/Contents/Resources/icon.icns" "$APP/Contents/Resources/icon.icns" 2>/dev/null \
   || cp "$(dirname "$0")/../backend/assets/icon.icns" "$APP/Contents/Resources/icon.icns"
 
-cat > "$APP/Contents/MacOS/FEC Combined" <<'EOF'
-#!/bin/sh
-# Start the build made for this Mac's chip. hw.optional.arm64 is 1 on Apple
-# Silicon even when this script itself runs under Rosetta.
-HERE="$(cd "$(dirname "$0")/../Resources" && pwd)"
-if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = "1" ]; then CHIP=arm64; else CHIP=x86_64; fi
-exec "$HERE/$CHIP/FEC Combined.app/Contents/MacOS/FEC Combined" "$@"
-EOF
-chmod +x "$APP/Contents/MacOS/FEC Combined"
+# The launcher is a small program built for both chips (installer/mac_launcher.c).
+# It can't be a shell script: macOS can't tell which chip a script is for, so
+# Apple Silicon Macs without Rosetta ask to install Rosetta first.
+LAUNCHER="$APP/Contents/MacOS/FEC Combined"
+clang -O2 -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 -o "$LAUNCHER" "$(dirname "$0")/mac_launcher.c"
+ARCHS=$(lipo -archs "$LAUNCHER")
+case "$ARCHS" in *arm64*x86_64*|*x86_64*arm64*) echo "launcher built for: $ARCHS" ;;
+  *) echo "launcher is not universal: $ARCHS"; exit 1 ;; esac
 
 VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$ARM/Contents/Info.plist" 2>/dev/null || echo 1.0.0)
 cat > "$APP/Contents/Info.plist" <<EOF
