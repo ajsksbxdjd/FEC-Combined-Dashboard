@@ -5,7 +5,7 @@ Goal (2026-12-08): ship KatoScan (called FEC Combined until 2026-12-09) as an of
 ## Latest build (2026-12-09)
 
 All builds passed on GitHub: Windows (installer + zip), Mac Apple Silicon, Mac Intel, and the combined Mac app (self-tested as both chips).
-Run: https://github.com/ajsksbxdjd/FEC-Combined-Dashboard/actions/runs/48117573029 (branch `desktop-app`, commit `42bf1f2`: renamed to KatoScan, Storage panel with Uninstall, folder drop, Mac ZIP fix, Saved-to note, green Finish batch).
+Run: https://github.com/ajsksbxdjd/FEC-Combined-Dashboard/actions/runs/48121527699 (branch `desktop-app`, commit `b69bb91`: Uninstall fixed on Windows; renamed to KatoScan, Storage panel with Uninstall, folder drop, Mac ZIP fix, Saved-to note, green Finish batch).
 
 1. **Download the files.** Open the run link above while logged in to GitHub, scroll to **Artifacts**, download:
    - `KatoScan-Windows` (zip holding `KatoScan-Setup-Windows.exe` and `KatoScan-Windows.zip`)
@@ -27,6 +27,8 @@ Note: an app started from inside the Claude app saves its data in Claude's own f
 - **Reports:** after *Save as*, a note shows where the file went, with *Show in Explorer/Finder*. Batch names with non-ASCII characters (e.g. "–") used to make the download fail (header encoding); fixed.
 - **Fewer hover hints**, only on unclear badges and icons (`frontend/components/Tip.tsx`); Mark reviewed removed; Hookworm/Trichuris capitalized; amber boxes are called yellow.
 - Inno uninstall (from Settings) asks whether to delete the batches folder too.
+- **Uninstall fix (b69bb91):** the first build's Uninstall did nothing on Windows: the cleanup .cmd was written with `write_text`, which made every line end in `
+`, and cmd started from the console-less app then ran nothing. Now written as bytes, run hidden from the temp folder. Tested with dummy folders from a windowed parent; the silent Inno uninstaller step still needs a try with the real installer.
 - Not yet tried on real machines: folder drop and Uninstall in the Mac app, Uninstall in the Windows app, the Saved-to note with a real Save dialog, the rename upgrade path.
 
 ## Earlier changes (2026-12-08, afternoon)
