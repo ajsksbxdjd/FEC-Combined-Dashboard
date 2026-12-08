@@ -5,7 +5,7 @@ Goal (2026-12-08): ship FEC Combined as an offline desktop app that stakeholders
 ## When you wake up (2026-12-08)
 
 All builds passed on GitHub: Windows, Mac Apple Silicon, Mac Intel, and the combined Mac app (self-tested as both chips).
-Run: https://github.com/ajsksbxdjd/FEC-Combined-Dashboard/actions/runs/47894649363 (branch `desktop-app`, commit `c4df209`).
+Run: https://github.com/ajsksbxdjd/FEC-Combined-Dashboard/actions/runs/47983685402 (branch `desktop-app`, commit `ad5c190`; includes the fix for the app window showing a stale page after an update).
 
 1. **Download the files.** Open the run link above while logged in to GitHub, scroll to **Artifacts**, download:
    - `FEC-Combined-Windows` (zip holding `FEC-Combined-Setup-Windows.exe` and `FEC-Combined-Windows.zip`)
