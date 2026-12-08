@@ -63,9 +63,10 @@ const STEPS: Step[] = [
       "Photos with boxes to check are listed first. Click a photo to open it.",
       "Amber boxes are eggs the app isn't sure about. Click the box.",
       "Click Confirm if it is an egg, switch the egg type, or Remove it if it isn't.",
-      "When a photo is done, click Mark reviewed.",
       "Missed an egg? Click Add box and draw a box around it.",
     ],
+    note: "Once every amber box is confirmed or removed, the photo counts as reviewed. "
+      + "The Mark reviewed button is optional: it only moves the photo into the list's Reviewed section.",
   },
   {
     title: "4. Download the report",
@@ -118,7 +119,7 @@ export default function WelcomeGuide({ onClose }: { onClose: () => void }) {
   }, [onClose, steps.length]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-900/50 p-4" role="dialog" aria-modal="true">
       <div className="relative flex max-h-[94vh] w-full max-w-4xl flex-col rounded-2xl bg-white shadow-xl">
         <button
           onClick={onClose}

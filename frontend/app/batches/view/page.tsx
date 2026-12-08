@@ -89,7 +89,7 @@ function FinishDialog({
   onLeaveLater: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true">
       <div className="w-full max-w-md rounded-2xl bg-white shadow-xl p-6 space-y-4">
         <div className="flex items-start gap-3">
           <AlertTriangle size={22} strokeWidth={2.25} className="text-amber-500 flex-shrink-0 mt-0.5" />
