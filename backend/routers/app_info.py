@@ -106,12 +106,16 @@ def _quit_soon() -> None:
 
 
 def _run_detached(args: list[str]) -> None:
+    """Start a helper that outlives the app. It runs from the temp folder, so it
+    doesn't hold on to the app's own folder while deleting it."""
+    common = dict(close_fds=True, cwd=tempfile.gettempdir(),
+                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if sys.platform == "win32":
-        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-        subprocess.Popen(args, creationflags=flags, close_fds=True)
+        # a hidden console: no black windows flashing up while it works
+        flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+        subprocess.Popen(args, creationflags=flags, **common)
     else:
-        subprocess.Popen(args, start_new_session=True, close_fds=True,
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen(args, start_new_session=True, **common)
 
 
 def _uninstall_windows(data: Path) -> str:
@@ -129,7 +133,7 @@ def _uninstall_windows(data: Path) -> str:
         "if not errorlevel 1 (ping -n 2 127.0.0.1 >nul & goto wait)",
         "ping -n 3 127.0.0.1 >nul",
         # the app window's browser parts can take a few seconds to let go of the folder
-        f'for /L %%i in (1,1,10) do if exist "{data}" (rmdir /s /q "{data}" & ping -n 2 127.0.0.1 >nul)',
+        f'for /L %%i in (1,1,30) do if exist "{data}" (rmdir /s /q "{data}" & ping -n 2 127.0.0.1 >nul)',
     ]
     if uninstaller:
         lines.append(f'"{uninstaller}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART')
@@ -139,7 +143,9 @@ def _uninstall_windows(data: Path) -> str:
         removes = "folder"
     lines.append('del "%~f0"')
     script = Path(tempfile.gettempdir()) / f"katoscan-uninstall-{pid}.cmd"
-    script.write_text("\r\n".join(lines) + "\r\n", encoding="utf-8")
+    # write_bytes, not write_text: on Windows write_text turns each "\r\n" into
+    # "\r\r\n", and cmd started from the (console-less) app then runs nothing
+    script.write_bytes(("\r\n".join(lines) + "\r\n").encode("utf-8"))
     _run_detached(["cmd.exe", "/c", str(script)])
     return removes
 
