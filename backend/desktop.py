@@ -129,6 +129,29 @@ class DesktopApi:
         return path
 
 
+def _clear_stale_page_cache(data: Path):
+    """After an update, drop the window's cached pages: versions before the
+    Cache-Control fix let it keep pages that point at the previous version's
+    script files (the page then shows but nothing works). Batches are untouched."""
+    import hashlib
+    import shutil
+    from paths import WEB_DIR
+
+    page = WEB_DIR / "batches" / "index.html"
+    if not page.is_file():
+        return
+    build = hashlib.sha1(page.read_bytes()).hexdigest()[:16]
+    marker = data / "webview" / "web-build.txt"
+    if marker.is_file() and marker.read_text().strip() == build:
+        return
+    profile = data / "webview" / "EBWebView" / "Default"   # WebView2 (Windows)
+    for name in ("Cache", "Code Cache", "Service Worker"):
+        shutil.rmtree(profile / name, ignore_errors=True)
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(build)
+    print(f"[desktop] new app version {build}: cleared the window's page cache")
+
+
 def selftest(port: int) -> int:
     """Start the server, run the model on a test image and fetch the pages, then exit."""
     import numpy as np
@@ -174,6 +197,13 @@ def main() -> int:
     except Exception as e:  # no window library: use the normal browser instead
         print(f"[desktop] no app window ({e}); opening the browser")
         return _browser_fallback(port, url)
+
+    # only when no other copy of the app is open (its window would be using the cache)
+    if server is not None:
+        try:
+            _clear_stale_page_cache(data)
+        except Exception as e:
+            print(f"[desktop] could not clear the page cache: {e}")
 
     api = DesktopApi()
     window = webview.create_window(

@@ -62,5 +62,20 @@ def health():
 # serves everything and Node is not needed. When run from source (no web/
 # folder) the pages come from `npm run dev` on :3001 as before.
 # Mounted last: the API routes and /uploads above take precedence.
+class WebFiles(StaticFiles):
+    """Pages must be re-checked on every load. Without a Cache-Control header the
+    app window keeps a page for days, and after an update that old page asks for
+    script files the new version doesn't have: the page shows but nothing works.
+    Files under _next/static have a content hash in their name, so they never change."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if path.replace("\\", "/").startswith("_next/static/"):   # Windows gives "_next\static\..."
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 if WEB_DIR.is_dir():
-    app.mount("/", StaticFiles(directory=str(WEB_DIR), html=True), name="web")
+    app.mount("/", WebFiles(directory=str(WEB_DIR), html=True), name="web")
