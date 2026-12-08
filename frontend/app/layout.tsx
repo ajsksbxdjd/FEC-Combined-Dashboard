@@ -10,7 +10,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "FEC Combined — Hookworm & Trichuris",
+  title: "KatoScan — Hookworm & Trichuris",
   description: "Hookworm and Trichuris egg detection and counting for Kato-Katz microscopy images",
 };
 

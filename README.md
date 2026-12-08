@@ -1,4 +1,6 @@
-# FEC Combined Dashboard — Hookworm & Trichuris Egg Count
+# KatoScan — Hookworm & Trichuris Egg Count
+
+(Earlier called FEC Combined; the repository keeps that name.)
 
 A full-stack web application for automated **hookworm** and **Trichuris** (whipworm) egg detection and counting in Kato-Katz microscopy images. It works like FEC Analyser, but every egg is labelled by type, and each type gets its own count, EPG and WHO infection intensity.
 
@@ -298,11 +300,11 @@ To use a newly trained model: put its `best.pt` in as `backend/storage/models/co
 
 ## Desktop app (offline, for stakeholders)
 
-The same dashboard as an app people install on their own laptop: its own window, no internet, server, Python, Node or terminal. Stakeholders follow [docs/INSTALL.md](docs/INSTALL.md). Their batches are saved in their own app-data folder (`%LOCALAPPDATA%\FEC Combined` / `~/Library/Application Support/FEC Combined`). Status and next steps: [docs/DESKTOP_APP_STATUS.md](docs/DESKTOP_APP_STATUS.md).
+The same dashboard as an app people install on their own laptop: its own window, no internet, server, Python, Node or terminal. Stakeholders follow [docs/INSTALL.md](docs/INSTALL.md). Their batches are saved in their own app-data folder (`%LOCALAPPDATA%\KatoScan` / `~/Library/Application Support/KatoScan`). Status and next steps: [docs/DESKTOP_APP_STATUS.md](docs/DESKTOP_APP_STATUS.md).
 
 **Build it for every system (recommended):** push to GitHub, then **Actions → Desktop app → Run workflow** (or push a tag like `v1.0.0` for a draft Release). It builds and self-tests:
-- `FEC-Combined-Setup-Windows.exe` and `FEC-Combined-Windows.zip`: Windows (x64; ARM laptops run it through Windows' emulation)
-- `FEC-Combined-Mac.dmg`: one app for Apple Silicon and Intel Macs
+- `KatoScan-Setup-Windows.exe` and `KatoScan-Windows.zip`: Windows (x64; ARM laptops run it through Windows' emulation)
+- `KatoScan-Mac.dmg`: one app for Apple Silicon and Intel Macs
 
 **Build it on this computer** (only for this computer's system):
 
@@ -311,7 +313,7 @@ cd backend; py -3.12 -m venv venv; venv\Scripts\pip install -r requirements-desk
 backendenv\Scripts\python toolsuild_desktop.py
 ```
 
-The result is `backend/dist/FEC-Combined-Windows.zip` (about 100 MB). To try the app without packaging: `cd frontend; npm run export`, then `backendenv\Scripts\python backend\desktop.py`.
+The result is `backend/dist/KatoScan-Windows.zip` (about 100 MB). To try the app without packaging: `cd frontend; npm run export`, then `backendenv\Scripts\python backend\desktop.py`.
 
 The apps are not code-signed (that needs paid Apple / Windows certificates), so Windows and macOS ask once before the first start; `docs/INSTALL.md` shows what to click.
 

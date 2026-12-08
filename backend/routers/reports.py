@@ -5,6 +5,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
+from urllib.parse import quote
 from sqlalchemy.orm import Session
 
 from database import get_db
@@ -97,6 +98,14 @@ class _Report:
     def file_stem(self) -> str:
         return f"batch_{self.batch.id}_{self.batch.name.replace(' ', '_')}"
 
+    def disposition(self, ext: str) -> str:
+        """Download header for the report. Headers must be plain ASCII, so a name
+        like "Slide 13 – participant 046" goes in the UTF-8 form, with an ASCII copy
+        (other characters as "_") for anything that can't read that form."""
+        name = f"{self.file_stem()}.{ext}"
+        plain = "".join(c if 32 <= ord(c) < 127 and c not in '"\\' else "_" for c in name)
+        return f"attachment; filename=\"{plain}\"; filename*=UTF-8''{quote(name)}"
+
 
 def _collect(batch_id: int, db: Session) -> _Report:
     batch = db.query(Batch).filter(Batch.id == batch_id).first()
@@ -138,7 +147,7 @@ def download_report(batch_id: int, db: Session = Depends(get_db)):
     writer = csv.writer(output)
 
     # 1. Result — what the lab reads first, one block per egg type
-    writer.writerow(["FEC COMBINED DASHBOARD REPORT"])
+    writer.writerow(["KATOSCAN REPORT"])
     writer.writerow(["Sample", rep.batch.name])
     writer.writerow(["Review Status", rep.review_status])
     writer.writerow([])
@@ -161,7 +170,7 @@ def download_report(batch_id: int, db: Session = Depends(get_db)):
     return StreamingResponse(
         iter([content]),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{rep.file_stem()}.csv"'},
+        headers={"Content-Disposition": rep.disposition("csv")},
     )
 
 
@@ -215,7 +224,7 @@ def download_report_xlsx(batch_id: int, db: Session = Depends(get_db)):
     ws.title = "Summary"
     ws.sheet_view.showGridLines = False
 
-    ws.cell(row=1, column=1, value="FEC Combined Dashboard Report").font = Font(bold=True, size=16, color="1E3A8A")
+    ws.cell(row=1, column=1, value="KatoScan Report").font = Font(bold=True, size=16, color="1E3A8A")
     ws.merge_cells("A1:D1")
     ws.row_dimensions[1].height = 26
 
@@ -299,5 +308,5 @@ def download_report_xlsx(batch_id: int, db: Session = Depends(get_db)):
     return StreamingResponse(
         buf,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{rep.file_stem()}.xlsx"'},
+        headers={"Content-Disposition": rep.disposition("xlsx")},
     )

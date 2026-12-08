@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ImageOff, Maximize2, Minus, Plus, RotateCw } from "lucide-react";
 import { EGG_LABEL, type Detection, type DetectionCreate, type EggType } from "@/lib/types";
+import Tip from "@/components/Tip";
 
 interface Props {
   imageSrc: string;
@@ -100,28 +101,28 @@ export function AnnotatorLegend({
 }) {
   return (
     <div className={`flex items-center gap-3 text-xs flex-wrap ${className}`}>
-      <span className="flex items-center gap-1.5">
+      <span className="inline-flex items-center gap-1.5">
         <span className="inline-block w-3 h-3 rounded-sm" style={{ background: COLOR_ACCEPTED.hookworm }} />
         Hookworm
       </span>
-      <span className="flex items-center gap-1.5">
+      <span className="inline-flex items-center gap-1.5">
         <span className="inline-block w-3 h-3 rounded-sm" style={{ background: COLOR_ACCEPTED.trichuris }} />
         Trichuris
       </span>
-      <span className="flex items-center gap-1.5">
+      <span className="inline-flex items-center gap-1.5">
         <span className="inline-block w-3 h-3 rounded-sm" style={{ background: COLOR_REVIEW }} />
         Needs review
       </span>
-      <span className="flex items-center gap-1.5">
+      <span className="inline-flex items-center gap-1.5">
         <span className="inline-block w-3 h-3 rounded-sm" style={{ background: COLOR_MANUAL }} />
         Manual
       </span>
-      <span className="flex items-center gap-1.5">
+      <span className="inline-flex items-center gap-1.5">
         <span className="inline-block w-3 h-3 rounded-sm" style={{ background: COLOR_DUP }} />
         Duplicate
       </span>
       {showOverlap && (
-        <span className="flex items-center gap-1.5">
+        <span className="inline-flex items-center gap-1.5">
           <span
             className="inline-block w-3 h-3 rounded-sm border border-dashed"
             style={{ background: `${COLOR_OVERLAP}55`, borderColor: COLOR_OVERLAP }}
@@ -642,36 +643,39 @@ export default function ImageAnnotator({
 
         {/* Zoom controls — outside the scaled layer so they stay put */}
         <div className="absolute top-2 right-2 z-10 flex items-center gap-1 rounded-lg bg-white/90 border border-slate-200 shadow-sm p-0.5">
+          <Tip text="Zoom out">
           <button
             type="button"
-            title="Zoom out"
             onClick={() => zoomBy(1 / ZOOM_STEP)}
             disabled={zoom.scale <= MIN_SCALE}
             className="p-1.5 rounded-md text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent"
           >
             <Minus size={14} strokeWidth={2.25} />
           </button>
+          </Tip>
           <span className="px-1 text-[11px] font-medium text-slate-500 tabular-nums min-w-[2.5rem] text-center">
             {Math.round(zoom.scale * 100)}%
           </span>
+          <Tip text="Zoom in (or use the scroll wheel)">
           <button
             type="button"
-            title="Zoom in"
             onClick={() => zoomBy(ZOOM_STEP)}
             disabled={zoom.scale >= MAX_SCALE}
             className="p-1.5 rounded-md text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent"
           >
             <Plus size={14} strokeWidth={2.25} />
           </button>
+          </Tip>
+          <Tip text="Show the whole photo again">
           <button
             type="button"
-            title="Reset zoom"
             onClick={resetZoom}
             disabled={zoom.scale === MIN_SCALE && zoom.tx === 0 && zoom.ty === 0}
             className="p-1.5 rounded-md text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent"
           >
             <Maximize2 size={14} strokeWidth={2.25} />
           </button>
+          </Tip>
         </div>
       </div>
     </div>

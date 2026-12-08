@@ -11,7 +11,7 @@ from paths import UPLOADS_DIR, WEB_DIR
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
 from database import Base, engine, run_migrations  # noqa: E402
-from routers import batches, detections, images, inference, overlaps, reports  # noqa: E402
+from routers import app_info, batches, detections, images, inference, overlaps, reports  # noqa: E402
 
 APP_ID = "fec-combined"   # /health answers with this, so the desktop app can tell its own server apart
 
@@ -30,7 +30,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="FEC Combined API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="KatoScan API", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -50,6 +50,7 @@ app.include_router(detections.router)
 app.include_router(inference.router)
 app.include_router(reports.router)
 app.include_router(overlaps.router)
+app.include_router(app_info.router)
 
 
 @app.get("/health")

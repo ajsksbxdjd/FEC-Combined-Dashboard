@@ -1,8 +1,8 @@
-# PyInstaller recipe for the FEC Combined desktop app. Run through
+# PyInstaller recipe for the KatoScan desktop app. Run through
 # tools/build_desktop.py, which exports the web pages first:
 #     backend\venv\Scripts\python tools\build_desktop.py
-# Output: backend/dist/FEC Combined/ (Windows: FEC Combined.exe inside;
-# Mac: also backend/dist/FEC Combined.app).
+# Output: backend/dist/KatoScan/ (Windows: KatoScan.exe inside;
+# Mac: also backend/dist/KatoScan.app).
 import sys
 from pathlib import Path
 
@@ -25,7 +25,7 @@ a = Analysis(
     # uvicorn picks its event loop / protocol modules at run time
     hiddenimports=collect_submodules("uvicorn") + ["routers", "routers.batches", "routers.detections",
                                                    "routers.images", "routers.inference", "routers.overlaps",
-                                                   "routers.reports"],
+                                                   "routers.reports", "routers.app_info"],
     excludes=["torch", "torchvision", "ultralytics", "tensorflow", "matplotlib", "pandas", "scipy",
               "tkinter", "IPython", "pytest", "PyQt5", "PyQt6", "PySide2", "PySide6"],
     noarchive=False,
@@ -38,21 +38,21 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="FEC Combined",
+    name="KatoScan",
     console=False,          # no terminal window; output goes to the log file (desktop.py)
     icon=str(ICON),
     upx=False,
 )
-coll = COLLECT(exe, a.binaries, a.datas, name="FEC Combined", upx=False)
+coll = COLLECT(exe, a.binaries, a.datas, name="KatoScan", upx=False)
 
 if sys.platform == "darwin":
     app = BUNDLE(
         coll,
-        name="FEC Combined.app",
+        name="KatoScan.app",
         icon=str(ICON),
         bundle_identifier="org.fec.combined",
         info_plist={
-            "CFBundleDisplayName": "FEC Combined",
+            "CFBundleDisplayName": "KatoScan",
             "CFBundleShortVersionString": "1.0.0",
             "NSHighResolutionCapable": True,
             "LSMinimumSystemVersion": "11.0",

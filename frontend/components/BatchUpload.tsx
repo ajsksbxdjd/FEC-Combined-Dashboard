@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { UploadCloud, AlertTriangle } from "lucide-react";
+import { UploadCloud, AlertTriangle, X } from "lucide-react";
+import { filesFromDrop } from "@/lib/dropFiles";
 import {
   createBatch,
   uploadImagesWithProgress,
@@ -89,6 +90,7 @@ export default function BatchUpload({ onDone }: Props) {
   const [error, setError] = useState("");
   const [skipped, setSkipped] = useState<SkippedFile[]>([]);
   const [dragging, setDragging] = useState(false);
+  const [reading, setReading] = useState(false);   // opening a dropped folder
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const clientTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -125,11 +127,25 @@ export default function BatchUpload({ onDone }: Props) {
     setFiles(Array.from(incoming));
   };
 
-  const onDrop = useCallback((e: React.DragEvent) => {
+  // Dropped folders are opened up (a Mac often unzips a downloaded ZIP into a folder)
+  const onDrop = useCallback(async (e: React.DragEvent) => {
     e.preventDefault();
     setDragging(false);
-    handleFiles(e.dataTransfer.files);
+    setReading(true);
+    try {
+      setFiles(await filesFromDrop(e.dataTransfer));
+    } catch {
+      setFiles(Array.from(e.dataTransfer.files));
+    } finally {
+      setReading(false);
+    }
   }, []);
+
+  const clearFiles = () => {
+    setFiles([]);
+    setError("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -267,7 +283,12 @@ export default function BatchUpload({ onDone }: Props) {
             className="hidden"
             onChange={(e) => handleFiles(e.target.files)}
           />
-          {files.length > 0 ? (
+          {reading ? (
+            <>
+              <div className="h-7 w-7 rounded-full border-[3px] border-blue-600 border-t-transparent animate-spin" />
+              <p className="text-sm font-medium text-slate-600">Opening the folder…</p>
+            </>
+          ) : files.length > 0 ? (
             <>
               <span className="text-2xl">✅</span>
               <p className="text-sm font-medium text-green-700">
@@ -278,24 +299,21 @@ export default function BatchUpload({ onDone }: Props) {
               </p>
               <button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setFiles([]);
-                  if (fileInputRef.current) fileInputRef.current.value = "";
-                }}
-                className="text-xs text-slate-400 hover:text-red-500 mt-1 transition-colors"
+                onClick={(e) => { e.stopPropagation(); clearFiles(); }}
+                className="mt-1 inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-red-600 bg-white border border-red-200 rounded-lg shadow-sm hover:bg-red-50 hover:border-red-300 transition-colors"
               >
-                Clear
+                <X size={13} strokeWidth={2.5} />
+                Clear and choose again
               </button>
             </>
           ) : (
             <>
               <UploadCloud size={32} strokeWidth={1.5} className="text-slate-300" />
               <p className="text-sm font-medium text-slate-600">
-                Drop images or a ZIP here
+                Drop photos, a folder or a ZIP here
               </p>
               <p className="text-xs text-slate-400">
-                JPG · PNG · HEIC · ZIP — up to {MAX_IMAGES} images, 50 MB each
+                or click to choose · JPG · PNG · HEIC · ZIP — up to {MAX_IMAGES} images, 50 MB each
               </p>
             </>
           )}

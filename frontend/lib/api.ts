@@ -100,6 +100,52 @@ export const finishBatch = (id: number) =>
 /** The desktop app deletes a batch's photos once it is checked; the dev dashboard keeps them. */
 export const PHOTOS_DELETED_AFTER_CHECK = DESKTOP;
 
+// ── The app's data on this computer (desktop app) ─────────────────────────────
+
+export interface StorageBatch {
+  id: number;
+  name: string;
+  status: string;
+  photos_deleted: boolean;
+  photos_folder: string;
+  folder_exists: boolean;
+  photos_bytes: number;
+}
+
+export interface StorageInfo {
+  data_folder: string;
+  photos_folder: string;
+  total_bytes: number;
+  photos_bytes: number;
+  batches: StorageBatch[];
+  platform: string;           // "win32" | "darwin" | ...
+  can_uninstall: boolean;     // only the installed app can remove itself
+}
+
+export const getStorage = () => apiFetch<StorageInfo>("/app/storage");
+
+/** Show the app's data folder (or a batch's photos folder) in File Explorer / Finder. */
+export const openDataFolder = (opts: { batchId?: number; photos?: boolean } = {}) =>
+  apiFetch<{ opened: string }>("/app/open-folder", {
+    method: "POST",
+    body: JSON.stringify({ batch_id: opts.batchId ?? null, photos: !!opts.photos }),
+  });
+
+/** Remove the app and all its data, then the app closes. Cannot be undone. */
+export const uninstallApp = () => apiFetch<{ removes: string }>("/app/uninstall", { method: "POST" });
+
+/** "1.2 GB" / "340 MB" / "12 KB" */
+export function fmtBytes(b: number): string {
+  if (b >= 1e9) return `${(b / 1e9).toFixed(1)} GB`;
+  if (b >= 1e6) return `${Math.round(b / 1e6)} MB`;
+  if (b >= 1e3) return `${Math.round(b / 1e3)} KB`;
+  return `${b} bytes`;
+}
+
+/** "Finder" on a Mac, "File Explorer" on Windows */
+export const fileBrowserName = (platform?: string) =>
+  platform === "darwin" ? "Finder" : platform === "win32" ? "File Explorer" : "the file browser";
+
 /** Rename a batch — returns the updated Batch. */
 export const renameBatch = (id: number, name: string) =>
   apiFetch<Batch>(`/batches/${id}`, {
@@ -432,8 +478,14 @@ export const downloadReport = async (batchId: number, format: "xlsx" | "csv" = "
 /** The desktop app's window (backend/desktop.py) offers a native "Save as" dialog. */
 type DesktopApi = {
   save_file: (name: string, base64: string) => Promise<string | null>;
+  reveal_file?: (path: string) => Promise<boolean>;
   set_close_warning?: (on: boolean) => Promise<void>;
 };
+
+/** Desktop app: open File Explorer / Finder at a report that saveFile saved. */
+export async function revealSavedFile(path: string): Promise<boolean> {
+  return (await desktopApi()?.reveal_file?.(path)) ?? false;
+}
 
 /** Desktop app: ask before closing the window while an unfinished batch is open. */
 export function setCloseWarning(on: boolean): void {
@@ -444,15 +496,17 @@ const desktopApi = (): DesktopApi | undefined =>
     ? (window as unknown as { pywebview?: { api?: DesktopApi } }).pywebview?.api
     : undefined;
 
-/** Save a downloaded file: a "Save as" dialog in the desktop app, a normal browser download otherwise. */
-export async function saveFile(blob: Blob, filename: string): Promise<void> {
+/**
+ * Save a downloaded file: a "Save as" dialog in the desktop app, a normal browser download otherwise.
+ * Returns where it was saved (desktop app only), or null if cancelled / not known.
+ */
+export async function saveFile(blob: Blob, filename: string): Promise<string | null> {
   const api = desktopApi();
   if (api?.save_file) {
     const bytes = new Uint8Array(await blob.arrayBuffer());
     let bin = "";
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    await api.save_file(filename, btoa(bin));
-    return;
+    return (await api.save_file(filename, btoa(bin))) ?? null;
   }
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -460,6 +514,7 @@ export async function saveFile(blob: Blob, filename: string): Promise<void> {
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+  return null;
 }
 
 // ── Images ────────────────────────────────────────────────────────────────────

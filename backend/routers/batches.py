@@ -1,5 +1,6 @@
 import os
 import shutil
+import time
 import zipfile
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass
@@ -127,6 +128,36 @@ class _Staged:
         taken.discard(self.target.name.lower())
 
 
+# First bytes of each photo type, for files whose name has no (or a wrong)
+# extension: macOS can hide or drop it, and microscope software often writes
+# names like "..._X004_Y013_Z5263" with none at all.
+_HEIC_BRANDS = {b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1"}
+
+
+def _sniff_image_ext(head: bytes) -> str:
+    """'.jpg' / '.png' / '.heic' from a file's first 16 bytes, or '' if it is none of them."""
+    if head.startswith(bytes.fromhex("ffd8ff")):
+        return ".jpg"
+    if head.startswith(bytes.fromhex("89504e470d0a1a0a")):   # 0x89 "PNG" CR LF 0x1a LF
+        return ".png"
+    if head[4:8] == b"ftyp" and head[8:12] in _HEIC_BRANDS:
+        return ".heic"
+    return ""
+
+
+def _is_zip_upload(name: str, f: BinaryIO) -> bool:
+    """A .zip, or a ZIP whose name lost its extension (checked by its contents)."""
+    ext = Path(name).suffix.lower()
+    if ext == ".zip":
+        return True
+    if ext in ALLOWED_EXTS:
+        return False
+    try:
+        return zipfile.is_zipfile(f)
+    finally:
+        f.seek(0)
+
+
 def _stage_file(
     src: BinaryIO, name: str, display: str, size: int,
     dest_dir: Path, taken: set[str], skipped: list[dict],
@@ -135,11 +166,18 @@ def _stage_file(
     Stream one image to the batch folder (never the whole file in memory).
     HEIC files are written as a temporary .heic-src next to their final .jpg
     name and converted later, in parallel. Returns None when skipped.
+    A file without a photo extension is kept if its first bytes show it is one
+    (the right extension is then added to its name).
     """
     ext = Path(name).suffix.lower()
+    head = b""
     if ext not in ALLOWED_EXTS:
-        skipped.append({"name": display, "reason": SKIP_TYPE})
-        return None
+        head = src.read(16)
+        sniffed = _sniff_image_ext(head)
+        if not sniffed:
+            skipped.append({"name": display, "reason": SKIP_TYPE})
+            return None
+        name, ext = name + sniffed, sniffed
     if ext in HEIC_EXTS and not HEIC_SUPPORTED:
         skipped.append({"name": display, "reason": SKIP_NO_HEIC})
         return None
@@ -158,6 +196,7 @@ def _stage_file(
 
     out = target.with_name(target.name + ".heic-src") if ext in HEIC_EXTS else target
     with open(out, "wb") as dst:
+        dst.write(head)   # bytes already read to find the type
         shutil.copyfileobj(src, dst, _COPY_BUF)
     return _Staged(display, target, out if ext in HEIC_EXTS else None)
 
@@ -427,8 +466,18 @@ def finish_batch(batch_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=409, detail="The overlap check is still running on this batch")
     live.discard(batch_id)
     upload_dir = _upload_dir(batch_id)
-    if upload_dir.exists():
+    for _ in range(3):   # a file still open for a moment (thumbnail, viewer) can block one try
+        if not upload_dir.exists():
+            break
         shutil.rmtree(upload_dir, ignore_errors=True)
+        if upload_dir.exists():
+            time.sleep(0.5)
+    if upload_dir.exists():   # only call it finished once the photos are really gone
+        left = sum(1 for p in upload_dir.rglob("*") if p.is_file())
+        raise HTTPException(
+            status_code=500,
+            detail=f"{left} file(s) in {upload_dir} could not be deleted. Close any program using them and try again.",
+        )
     batch.photos_deleted = True
     db.commit()
     db.refresh(batch)
@@ -492,7 +541,7 @@ def _ingest(batch_id: int, files: list, db: Session) -> UploadOut:
         f.seek(0, os.SEEK_END)
         size = f.tell()
         f.seek(0)
-        if Path(name).suffix.lower() == ".zip":
+        if _is_zip_upload(name, f):
             try:
                 staged.extend(_stage_zip(f, name, dest_dir, taken, skipped))
             except zipfile.BadZipFile:

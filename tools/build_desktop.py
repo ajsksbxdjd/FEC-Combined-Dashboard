@@ -1,5 +1,5 @@
 """
-Build the FEC Combined desktop app for THIS computer's system.
+Build the KatoScan desktop app for THIS computer's system.
 
     backend\\venv\\Scripts\\python tools\\build_desktop.py        (Windows)
     backend/venv/bin/python tools/build_desktop.py             (Mac)
@@ -8,8 +8,8 @@ Needs: backend/venv with requirements-desktop.txt, Node (npm) for the web
 pages, and backend/storage/models/combined.onnx (tools/export_onnx.py).
 Steps: export the web pages (frontend/out), package with PyInstaller
 (backend/fec_desktop.spec), run the packaged app's self-test, then zip it:
-    Windows  backend/dist/FEC-Combined-Windows.zip   (the folder with FEC Combined.exe)
-    Mac      backend/dist/FEC Combined.app           (made universal + .dmg by the GitHub build)
+    Windows  backend/dist/KatoScan-Windows.zip   (the folder with KatoScan.exe)
+    Mac      backend/dist/KatoScan.app           (made universal + .dmg by the GitHub build)
 """
 import platform
 import shutil
@@ -34,9 +34,9 @@ run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "fec_desktop
 
 dist = BACKEND / "dist"
 if sys.platform == "darwin":
-    exe = dist / "FEC Combined.app" / "Contents" / "MacOS" / "FEC Combined"
+    exe = dist / "KatoScan.app" / "Contents" / "MacOS" / "KatoScan"
 else:
-    exe = dist / "FEC Combined" / "FEC Combined.exe"
+    exe = dist / "KatoScan" / "KatoScan.exe"
 test_data = BACKEND / "build" / "selftest-data"
 shutil.rmtree(test_data, ignore_errors=True)
 result = subprocess.run([str(exe), "--selftest"], env={**__import__("os").environ, "FEC_DATA_DIR": str(test_data)})
@@ -46,7 +46,7 @@ if result.returncode != 0 or "SELFTEST OK" not in log:
     sys.exit("Self-test of the packaged app FAILED (log above)")
 
 if sys.platform == "win32":
-    archive = shutil.make_archive(str(dist / "FEC-Combined-Windows"), "zip", dist, "FEC Combined")
+    archive = shutil.make_archive(str(dist / "KatoScan-Windows"), "zip", dist, "KatoScan")
     print("built", archive)
 else:
-    print("built", dist / "FEC Combined.app", platform.machine())
+    print("built", dist / "KatoScan.app", platform.machine())

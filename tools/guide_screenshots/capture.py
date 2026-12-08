@@ -57,7 +57,8 @@ with sync_playwright() as pw:
     ctx.add_init_script("localStorage.setItem('fec-welcome-guide-seen','1')")
     page = ctx.new_page()
 
-    # 1. Start an analysis
+    # 1. Start an analysis (a taller window: the whole New analysis box must fit)
+    page.set_viewport_size({"width": 1280, "height": 1000})
     page.goto(BASE + "/batches/")
     page.wait_for_selector("text=Recent analyses")
     page.wait_for_timeout(800)
@@ -65,10 +66,14 @@ with sync_playwright() as pw:
     label.fill("Slide 13 – participant 046")
     card = page.locator("form").locator("xpath=ancestor::div[contains(@class,'rounded-xl')][1]")
     epg = page.get_by_label("EPG multiplier")
-    drop = page.get_by_text("Drop images or a ZIP here").locator("xpath=ancestor::*[contains(@class,'border-dashed')][1]")
+    drop = page.get_by_text("Drop photos, a folder or a ZIP here").locator("xpath=ancestor::*[contains(@class,'border-dashed')][1]")
     start = page.get_by_role("button", name="Start analysis")
     shot(page, "1-upload", pad(rect(page, card), 16),
          [("1", rect(page, label)), ("2", rect(page, epg)), ("3", rect(page, drop)), ("4", rect(page, start))])
+    page.set_viewport_size({"width": 1280, "height": 800})
+    if "--only-start" in sys.argv:
+        browser.close()
+        sys.exit(0)
 
     # 2. Counting: a real batch in progress
     data = Path(sys.argv[1]).read_bytes()
@@ -94,12 +99,12 @@ with sync_playwright() as pw:
     while api("GET", f"/batches/{b['id']}/dedup")["state"] == "running":
         time.sleep(2)
 
-    # 3. Final: green bar on the batch with eggs (batch 1)
-    page.goto(BASE + "/batches/view/?id=1")
+    # 3. Final: green bar on the batch just counted
+    page.goto(BASE + f"/batches/view/?id={b['id']}")
     page.wait_for_selector("text=Overlap check finished", timeout=60000)
     page.wait_for_timeout(1500)
     green = page.get_by_text("Overlap check finished").locator("xpath=ancestor::div[contains(@class,'border-b')][1]")
-    shot(page, "3-final", {"x": 0, "y": 0, "w": 1280, "h": 470}, [("ring", rect(page, green))])
+    shot(page, "3-final", {"x": 0, "y": 0, "w": 1280, "h": 540}, [("ring", rect(page, green))])
 
     # 4. Review: the first photo needs review; select its amber box
     boxes = page.locator("div[style*='cursor: pointer'][style*='position: absolute']")
@@ -124,26 +129,17 @@ with sync_playwright() as pw:
     page.wait_for_timeout(500)
     listpanel = page.locator(".w-64").first
     vp = page.viewport_size
+    addbox = page.get_by_role("button", name="Add box").first
     targets = [("1", rect(page, listpanel)), ("2", rect(page, picked)),
-               ("3", rect(page, confirm)), ("3", rect(page, remove))]
+               ("3", rect(page, confirm)), ("3", rect(page, remove)), ("4", rect(page, addbox))]
     page.screenshot(path=str(OUT / "4-review-full.png"))
     shot(page, "4-review", {"x": 0, "y": 0, "w": vp["width"], "h": vp["height"]}, targets)
-    addbox = page.get_by_role("button", name="Add box").first
-    markrev = page.get_by_role("button", name="Mark reviewed").first
-    page.evaluate("window.scrollTo(0, 0)")
-    addbox.scroll_into_view_if_needed()
-    page.wait_for_timeout(400)
-    tb = union(rect(page, addbox), rect(page, markrev), p=0)
-    shot(page, "4b-tools", {"x": max(0, tb["x"] - 420), "y": max(0, tb["y"] - 60), "w": min(1280, tb["w"] + 520), "h": 160},
-         [("1", rect(page, markrev)), ("2", rect(page, addbox))])
-
     # 5. Download + 6. Finish (toolbar at the top)
     page.evaluate("window.scrollTo(0, 0)")
     page.wait_for_timeout(400)
     excel = page.get_by_role("button", name="Excel")
     csv = page.get_by_role("button", name="CSV")
     finish = page.get_by_role("button", name="Finish batch")
-    tool = union(rect(page, excel), rect(page, finish))
     clip = {"x": 560, "y": 0, "w": 720, "h": 150}
     shot(page, "5-download", clip, [("1", rect(page, excel)), ("2", rect(page, csv))])
     shot(page, "6-finish-button", clip, [("1", rect(page, finish))])

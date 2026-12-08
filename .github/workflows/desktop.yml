@@ -1,7 +1,7 @@
-# Builds the FEC Combined desktop app for every kind of laptop:
-#   FEC-Combined-Setup-Windows.exe   Windows installer (Intel/AMD, and ARM laptops through emulation)
-#   FEC-Combined-Windows.zip         the same app without installing (unzip, open FEC Combined.exe)
-#   FEC-Combined-Mac.dmg             one Mac app for both Apple Silicon (M1-M4...) and Intel Macs
+# Builds the KatoScan desktop app for every kind of laptop:
+#   KatoScan-Setup-Windows.exe   Windows installer (Intel/AMD, and ARM laptops through emulation)
+#   KatoScan-Windows.zip         the same app without installing (unzip, open KatoScan.exe)
+#   KatoScan-Mac.dmg             one Mac app for both Apple Silicon (M1-M4...) and Intel Macs
 # Each build runs the app's self-test (model + pages) before it is kept.
 #
 # Start it: GitHub -> Actions -> "Desktop app" -> Run workflow, or push a tag
@@ -34,10 +34,10 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$ver" installer\windows.iss
       - uses: actions/upload-artifact@v7
         with:
-          name: FEC-Combined-Windows
+          name: KatoScan-Windows
           path: |
-            backend/dist/FEC-Combined-Setup-Windows.exe
-            backend/dist/FEC-Combined-Windows.zip
+            backend/dist/KatoScan-Setup-Windows.exe
+            backend/dist/KatoScan-Windows.zip
 
   mac:
     strategy:
@@ -54,11 +54,11 @@ jobs:
         with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: python -m pip install -r backend/requirements-desktop.txt
       - run: python tools/build_desktop.py
-      - run: tar -C backend/dist -czf "FEC-Combined-mac-${{ matrix.arch }}.tar.gz" "FEC Combined.app"
+      - run: tar -C backend/dist -czf "KatoScan-mac-${{ matrix.arch }}.tar.gz" "KatoScan.app"
       - uses: actions/upload-artifact@v7
         with:
           name: mac-${{ matrix.arch }}
-          path: FEC-Combined-mac-${{ matrix.arch }}.tar.gz
+          path: KatoScan-mac-${{ matrix.arch }}.tar.gz
 
   mac-universal:
     needs: mac
@@ -70,20 +70,20 @@ jobs:
       - name: Combine into one Mac app + dmg
         run: |
           mkdir -p arm64 x86_64 out
-          tar -C arm64 -xzf FEC-Combined-mac-arm64.tar.gz
-          tar -C x86_64 -xzf FEC-Combined-mac-x86_64.tar.gz
-          sh installer/make_universal_mac.sh "arm64/FEC Combined.app" "x86_64/FEC Combined.app" out
+          tar -C arm64 -xzf KatoScan-mac-arm64.tar.gz
+          tar -C x86_64 -xzf KatoScan-mac-x86_64.tar.gz
+          sh installer/make_universal_mac.sh "arm64/KatoScan.app" "x86_64/KatoScan.app" out
       - name: Self-test the combined app (Apple Silicon, then Intel through Rosetta)
         run: |
           softwareupdate --install-rosetta --agree-to-license || true
           for mode in native rosetta; do
             rm -rf "$RUNNER_TEMP/st"
             if [ $mode = native ]; then
-              FEC_DATA_DIR="$RUNNER_TEMP/st" "out/FEC Combined.app/Contents/MacOS/FEC Combined" --selftest
+              FEC_DATA_DIR="$RUNNER_TEMP/st" "out/KatoScan.app/Contents/MacOS/KatoScan" --selftest
               chip=arm64
             else
               # run the Intel build directly (the launcher always picks arm64 on this Mac)
-              FEC_DATA_DIR="$RUNNER_TEMP/st" arch -x86_64 "out/FEC Combined.app/Contents/Resources/x86_64/FEC Combined.app/Contents/MacOS/FEC Combined" --selftest
+              FEC_DATA_DIR="$RUNNER_TEMP/st" arch -x86_64 "out/KatoScan.app/Contents/Resources/x86_64/KatoScan.app/Contents/MacOS/KatoScan" --selftest
               chip=x86_64
             fi
             tail -5 "$RUNNER_TEMP/st/logs/app.log"
@@ -91,8 +91,8 @@ jobs:
           done
       - uses: actions/upload-artifact@v7
         with:
-          name: FEC-Combined-Mac
-          path: out/FEC-Combined-Mac.dmg
+          name: KatoScan-Mac
+          path: out/KatoScan-Mac.dmg
 
   release:
     if: github.ref_type == 'tag'
@@ -101,11 +101,11 @@ jobs:
     permissions: { contents: write }
     steps:
       - uses: actions/download-artifact@v8
-        with: { pattern: "FEC-Combined-*", merge-multiple: true }
+        with: { pattern: "KatoScan-*", merge-multiple: true }
       - uses: softprops/action-gh-release@v3
         with:
           draft: true
           files: |
-            FEC-Combined-Setup-Windows.exe
-            FEC-Combined-Windows.zip
-            FEC-Combined-Mac.dmg
+            KatoScan-Setup-Windows.exe
+            KatoScan-Windows.zip
+            KatoScan-Mac.dmg

@@ -12,7 +12,6 @@ import {
   deleteDetection,
   updateThreshold,
   updateEpgFactor,
-  toggleImageCheck,
   renameBatch,
   getBatchStatus,
   downloadReport,
@@ -25,7 +24,11 @@ import {
   setDetectionType,
   finishBatch,
   setCloseWarning,
+  getStorage,
+  openDataFolder,
+  fileBrowserName,
   PHOTOS_DELETED_AFTER_CHECK,
+  type StorageBatch,
 } from "@/lib/api";
 import type {
   ImageListRow,
@@ -50,7 +53,9 @@ import OverlapCompare from "@/components/OverlapCompare";
 import ImageListPanel from "@/components/ChecklistPanel";
 import InlineEdit from "@/components/InlineEdit";
 import SpeciesPanel from "@/components/SpeciesPanel";
-import { Hash, Images, CheckCircle2, TrendingUp, Download, Plus, Loader2, AlertTriangle, ArrowLeftRight } from "lucide-react";
+import Tip from "@/components/Tip";
+import SavedReportNote from "@/components/SavedReportNote";
+import { Hash, Images, CheckCircle2, TrendingUp, Download, Plus, Loader2, AlertTriangle, ArrowLeftRight, FolderOpen } from "lucide-react";
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 function fmtDuration(secs: number): string {
@@ -125,9 +130,10 @@ function FinishDialog({
             <button
               onClick={onLeaveLater}
               disabled={busy}
-              className="w-full px-4 py-1.5 text-xs text-slate-500 hover:text-slate-700 hover:underline"
+              className="w-full px-4 py-2 text-sm font-semibold bg-amber-50 text-amber-800 border border-amber-300 rounded-lg hover:bg-amber-100 transition-colors"
             >
-              Leave for now and finish later (photos are kept until then)
+              Leave for now and finish later
+              <span className="block text-xs font-normal text-amber-700">The photos stay on this computer until you finish</span>
             </button>
           )}
         </div>
@@ -198,6 +204,17 @@ function Dashboard() {
   const [finishError, setFinishError] = useState("");
   const canFinish = PHOTOS_DELETED_AFTER_CHECK && !!summary && !summary.photos_deleted && !processing;
   const guardLeave = canFinish && dedupState !== "running";
+
+  // This batch's photo folder: its size while kept, and proof it is gone once finished
+  const [stored, setStored] = useState<{ batch: StorageBatch | null; platform: string } | null>(null);
+  const photosDeleted = !!summary?.photos_deleted;
+  useEffect(() => {
+    if (!PHOTOS_DELETED_AFTER_CHECK || !summary) return;
+    getStorage()
+      .then((info) => setStored({ batch: info.batches.find((b) => b.id === batchId) ?? null, platform: info.platform }))
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [batchId, photosDeleted, !!summary]);
 
   useEffect(() => {
     setCloseWarning(canFinish);
@@ -486,19 +503,6 @@ function Dashboard() {
     await refreshKeepingImage();
   };
 
-  // ── mark image as reviewed / unreviewed ──────────────────────────────────
-  const handleToggleReviewed = async () => {
-    const row = imageList[currentIndex];
-    if (!row) return;
-    await toggleImageCheck(row.id);
-    const imgs = await listImages(batchId);
-    // Keep the same image selected after the list re-orders
-    const currentId = row.id;
-    const newIdx = imgs.findIndex((r) => r.id === currentId);
-    setImageList(imgs);
-    if (newIdx !== -1) setCurrentIndex(newIdx);
-  };
-
   // ── threshold change ──────────────────────────────────────────────────────
   const handleThresholdApply = async () => {
     const pct = parseFloat(thresholdInput);
@@ -536,10 +540,12 @@ function Dashboard() {
   };
 
   // ── report download (Excel or CSV) ────────────────────────────────────────
+  const [savedPath, setSavedPath] = useState<string | null>(null);
   const handleDownload = async (format: "xlsx" | "csv") => {
     try {
       const blob = await downloadReport(batchId, format);
-      await saveFile(blob, `batch-${batchId}-${summary?.batch_name?.replace(/\s+/g, "_") ?? ""}.${format}`);
+      const where = await saveFile(blob, `batch-${batchId}-${summary?.batch_name?.replace(/\s+/g, "_") ?? ""}.${format}`);
+      if (where) setSavedPath(where);
     } catch (e) {
       alert(`Download failed: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -623,32 +629,57 @@ function Dashboard() {
     return (
       <div className="flex flex-col bg-slate-50 min-h-[calc(100vh-64px)]">
         <div className="flex items-center gap-4 px-6 py-4 bg-white border-b border-gray-200">
-          <Link href="/batches" className="text-xs text-slate-400 hover:text-slate-600 transition-colors flex-shrink-0">
-            ← Back
-          </Link>
+          <span className="inline-flex flex-shrink-0">
+            <Link href="/batches" className="text-xs text-slate-400 hover:text-slate-600 transition-colors">
+              ← Back
+            </Link>
+          </span>
           <h1 className="text-[28px] font-bold text-slate-900 tracking-tight truncate flex-1 min-w-0 leading-tight">
             {summary.batch_name}
           </h1>
-          <button
-            onClick={() => handleDownload("xlsx")}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex-shrink-0"
-          >
-            <Download size={13} strokeWidth={2} />
-            Excel
-          </button>
-          <button
-            onClick={() => handleDownload("csv")}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white text-slate-600 border border-gray-200 rounded-lg hover:bg-slate-50 transition-colors flex-shrink-0"
-          >
-            CSV
-          </button>
+          <span className="inline-flex flex-shrink-0">
+            <button
+              onClick={() => handleDownload("xlsx")}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              <Download size={13} strokeWidth={2} />
+              Excel
+            </button>
+          </span>
+          <span className="inline-flex flex-shrink-0">
+            <button
+              onClick={() => handleDownload("csv")}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white text-slate-600 border border-gray-200 rounded-lg hover:bg-slate-50 transition-colors"
+            >
+              CSV
+            </button>
+          </span>
+          {savedPath && <SavedReportNote path={savedPath} onClose={() => setSavedPath(null)} />}
         </div>
         <div className="flex items-center gap-3 px-6 py-3 bg-slate-100 border-b border-gray-200">
           <CheckCircle2 size={18} strokeWidth={2.25} className="text-slate-500 flex-shrink-0" />
-          <p className="text-sm text-slate-700">
-            <span className="font-semibold">Finished.</span> This batch&apos;s photos were deleted after checking.
-            The counts below and the Excel / CSV report are kept.
-          </p>
+          <div className="text-sm text-slate-700 flex-1 min-w-0">
+            <p>
+              <span className="font-semibold">Finished.</span> This batch&apos;s photos were deleted after checking.
+              The counts below and the Excel / CSV report are kept.
+            </p>
+            {stored?.batch && (
+              <p className="mt-0.5 text-xs text-slate-500 break-all">
+                {stored.batch.folder_exists
+                  ? <span className="text-red-600">Some files are still in {stored.batch.photos_folder}.</span>
+                  : <>Its photo folder <span className="font-mono">{stored.batch.photos_folder}</span> no longer exists.</>}
+              </p>
+            )}
+          </div>
+          {stored?.batch && (
+              <button
+                onClick={() => openDataFolder({ batchId }).catch(() => {})}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white text-slate-700 border border-gray-300 rounded-lg hover:bg-slate-50 flex-shrink-0"
+              >
+                <FolderOpen size={14} strokeWidth={2} />
+                Check in {fileBrowserName(stored.platform)}
+              </button>
+          )}
         </div>
         <div className="px-6 py-5 space-y-4">
           <div className="grid grid-cols-3 gap-4">
@@ -697,12 +728,14 @@ function Dashboard() {
 
       {/* ── 1. Top toolbar ───────────────────────────────────────────────── */}
       <div className="flex items-center gap-4 px-6 py-4 bg-white border-b border-gray-200 flex-shrink-0">
-        <Link
-          href="/batches"
-          className="text-xs text-slate-400 hover:text-slate-600 transition-colors flex-shrink-0"
-        >
-          ← Back
-        </Link>
+        <span className="inline-flex flex-shrink-0">
+          <Link
+            href="/batches"
+            className="text-xs text-slate-400 hover:text-slate-600 transition-colors"
+          >
+            ← Back
+          </Link>
+        </span>
 
         <h1 className="text-[28px] font-bold text-slate-900 tracking-tight truncate flex-1 min-w-0 leading-tight">
           <InlineEdit
@@ -718,9 +751,11 @@ function Dashboard() {
 
         {/* Threshold control */}
         <div className="flex items-center gap-2 flex-shrink-0">
-          <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider whitespace-nowrap">
-            Threshold
-          </label>
+          <Tip text="Boxes the app is at least this sure of count as eggs by themselves. Less sure boxes turn yellow for you to check.">
+            <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider whitespace-nowrap cursor-help">
+              Threshold
+            </label>
+          </Tip>
           <div className="flex items-center border border-gray-200 rounded-lg overflow-hidden focus-within:ring-2 focus-within:ring-blue-600 bg-white">
             <input
               type="number"
@@ -733,42 +768,44 @@ function Dashboard() {
             />
             <span className="pr-2 text-sm text-slate-400">%</span>
           </div>
-          <button
-            onClick={handleThresholdApply}
-            className="px-3 py-1.5 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-          >
-            Apply
-          </button>
+            <button
+              onClick={handleThresholdApply}
+              className="px-3 py-1.5 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              Apply
+            </button>
         </div>
 
         {/* Download report: formatted Excel (main) or plain CSV */}
-        <button
-          onClick={() => handleDownload("xlsx")}
-          title="Formatted report with borders and colours"
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex-shrink-0"
-        >
-          <Download size={13} strokeWidth={2} />
-          Excel
-        </button>
-        <button
-          onClick={() => handleDownload("csv")}
-          title="Plain CSV (no formatting)"
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white text-slate-600 border border-gray-200 rounded-lg hover:bg-slate-50 transition-colors flex-shrink-0"
-        >
-          CSV
-        </button>
-        {canFinish && (
+        <span className="inline-flex flex-shrink-0">
           <button
-            onClick={() => { setFinishError(""); setLeaveTo(""); }}
-            disabled={dedupState === "running"}
-            title={dedupState === "running"
-              ? "Wait for the overlap check to finish"
-              : "Done checking: delete this batch's photos, keep the counts and reports"}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white text-red-600 border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-50 transition-colors flex-shrink-0"
+            onClick={() => handleDownload("xlsx")}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
           >
-            <CheckCircle2 size={13} strokeWidth={2} />
-            Finish batch
+            <Download size={13} strokeWidth={2} />
+            Excel
           </button>
+        </span>
+        <span className="inline-flex flex-shrink-0">
+          <button
+            onClick={() => handleDownload("csv")}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white text-slate-600 border border-gray-200 rounded-lg hover:bg-slate-50 transition-colors"
+          >
+            CSV
+          </button>
+        </span>
+        {savedPath && <SavedReportNote path={savedPath} onClose={() => setSavedPath(null)} />}
+        {canFinish && (
+          <span className="inline-flex flex-shrink-0">
+            <button
+              onClick={() => { setFinishError(""); setLeaveTo(""); }}
+              disabled={dedupState === "running"}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-bold bg-green-600 text-white rounded-lg shadow-sm ring-2 ring-green-600/20 hover:bg-green-700 disabled:opacity-50 transition-colors"
+            >
+              <CheckCircle2 size={16} strokeWidth={2.25} />
+              Finish batch
+            </button>
+          </span>
         )}
       </div>
 
@@ -820,9 +857,9 @@ function Dashboard() {
         {/* Metric cards — neutral tint, accent blue numbers */}
         <div className="grid grid-cols-4 gap-4">
           {([
-            { label: "Total Eggs (both)", Icon: Hash,         value: summary.total_eggs.toLocaleString(),  pending: true  },
+            { label: "Total Eggs (both)", Icon: Hash,         value: summary.total_eggs.toLocaleString(), pending: true },
             { label: "Images",            Icon: Images,       value: summary.image_count.toLocaleString(), pending: false },
-            { label: "Boxes to Review",   Icon: CheckCircle2, value: totalReview.toLocaleString(),         pending: false },
+            { label: "Boxes to Review",   Icon: CheckCircle2, value: totalReview.toLocaleString(), pending: false },
             {
               label: "Avg Confidence",
               Icon:  TrendingUp,
@@ -838,7 +875,6 @@ function Dashboard() {
                 <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">{label}</p>
                 {pending && dedupState === "running" && (
                   <span
-                    title="May still go down while the overlap check runs"
                     className="ml-auto inline-flex items-center gap-1 text-[10px] font-medium text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-px rounded-full"
                   >
                     <Loader2 size={10} strokeWidth={2.5} className="animate-spin" />
@@ -872,7 +908,7 @@ function Dashboard() {
           )}
           {/* EPG multiplier: editable, since kits with other template sizes use other numbers */}
           <div className="flex items-center gap-2 flex-wrap text-xs text-slate-500">
-            <label htmlFor="epg-factor-edit">EPG = eggs of that type ×</label>
+              <label htmlFor="epg-factor-edit">EPG = eggs of that type ×</label>
             <input
               id="epg-factor-edit"
               type="number"
@@ -924,57 +960,46 @@ function Dashboard() {
               <p className="text-sm font-medium text-slate-900 truncate">
                 {currentRow?.filename ?? ""}
               </p>
-              <span className="text-xs text-slate-400 flex-shrink-0 tabular-nums">
-                {currentIndex + 1}/{imageList.length}
+              <span className="inline-flex flex-shrink-0">
+                <span className="text-xs text-slate-400 tabular-nums">
+                  {currentIndex + 1}/{imageList.length}
+                </span>
               </span>
-              <span className="text-[10px] font-medium bg-green-50 text-green-700 px-2 py-0.5 rounded-full flex-shrink-0 tabular-nums">
-                {currentRow?.hookworm_count ?? 0} hookworm
+              <span className="flex-shrink-0 text-[10px] font-medium bg-green-50 text-green-700 px-2 py-0.5 rounded-full tabular-nums">
+                {currentRow?.hookworm_count ?? 0} Hookworm
               </span>
-              <span className="text-[10px] font-medium bg-cyan-50 text-cyan-700 px-2 py-0.5 rounded-full flex-shrink-0 tabular-nums">
-                {currentRow?.trichuris_count ?? 0} trichuris
+              <span className="flex-shrink-0 text-[10px] font-medium bg-cyan-50 text-cyan-700 px-2 py-0.5 rounded-full tabular-nums">
+                {currentRow?.trichuris_count ?? 0} Trichuris
               </span>
               {currentRow?.needs_review && (
-                <span className="text-[10px] font-medium bg-amber-50 text-amber-600 border border-amber-200 px-2 py-0.5 rounded-full flex-shrink-0 tabular-nums">
+                <span className="flex-shrink-0 text-[10px] font-medium bg-amber-50 text-amber-600 border border-amber-200 px-2 py-0.5 rounded-full tabular-nums">
                   ⚠ {currentRow.review_count}
                 </span>
               )}
               {(currentRow?.duplicate_count ?? 0) > 0 && (
-                <span className="text-[10px] font-medium bg-slate-100 text-slate-500 border border-slate-200 px-2 py-0.5 rounded-full flex-shrink-0 tabular-nums">
-                  {currentRow!.duplicate_count} dup
-                </span>
+                <Tip text="Eggs also seen in an overlapping photo: counted there, not here" className="flex-shrink-0">
+                  <span className="text-[10px] font-medium bg-slate-100 text-slate-500 border border-slate-200 px-2 py-0.5 rounded-full tabular-nums">
+                    {currentRow!.duplicate_count} dup
+                  </span>
+                </Tip>
               )}
             </div>
 
             <div className="flex items-center gap-2 flex-shrink-0">
-              {/* Mark as reviewed toggle */}
-              <button
-                onClick={handleToggleReviewed}
-                className={`text-xs px-3 py-1.5 rounded-lg font-medium transition-colors ${
-                  currentRow?.is_checked
-                    ? "bg-blue-600 text-white hover:bg-blue-700"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                }`}
-                title={currentRow?.is_checked ? "Mark as unreviewed" : "Mark as reviewed"}
-              >
-                {currentRow?.is_checked ? "✓ Reviewed" : "Mark reviewed"}
-              </button>
-
-              <div className="w-px h-5 bg-gray-200" />
-
-              <button
-                onClick={() => { setCurrentIndex((i) => Math.max(0, i - 1)); setSelectedId(null); }}
-                disabled={currentIndex === 0}
-                className="text-xs px-3 py-1.5 bg-slate-100 text-slate-600 rounded-lg hover:bg-slate-200 disabled:opacity-40 transition-colors"
-              >
-                ← Prev
-              </button>
-              <button
-                onClick={() => { setCurrentIndex((i) => Math.min(imageList.length - 1, i + 1)); setSelectedId(null); }}
-                disabled={currentIndex >= imageList.length - 1}
-                className="text-xs px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-40 transition-colors"
-              >
-                Next →
-              </button>
+                <button
+                  onClick={() => { setCurrentIndex((i) => Math.max(0, i - 1)); setSelectedId(null); }}
+                  disabled={currentIndex === 0}
+                  className="text-xs px-3 py-1.5 bg-slate-100 text-slate-600 rounded-lg hover:bg-slate-200 disabled:opacity-40 transition-colors"
+                >
+                  ← Prev
+                </button>
+                <button
+                  onClick={() => { setCurrentIndex((i) => Math.min(imageList.length - 1, i + 1)); setSelectedId(null); }}
+                  disabled={currentIndex >= imageList.length - 1}
+                  className="text-xs px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-40 transition-colors"
+                >
+                  Next →
+                </button>
               <button
                 onClick={() => { setAddMode((m) => !m); setSelectedId(null); }}
                 className={`inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg font-medium transition-colors ${
@@ -986,7 +1011,7 @@ function Dashboard() {
                 {addMode ? "✏ Add mode ON" : <><Plus size={13} strokeWidth={2.5} />Add box</>}
               </button>
               {addMode && (
-                <div className="flex items-center rounded-lg border border-gray-200 overflow-hidden" title="Egg type of the boxes you draw">
+                <div className="flex items-center rounded-lg border border-gray-200 overflow-hidden">
                   {EGG_TYPES.map((t) => (
                     <button
                       key={t}
@@ -1007,12 +1032,11 @@ function Dashboard() {
           {/* Overlap strip — which other images share area with this one */}
           {overlaps.length > 0 && (
             <div className="flex items-center gap-2 px-4 py-2 bg-violet-50 border-b border-violet-200 text-xs flex-wrap">
-              <span className="font-semibold text-violet-700">⧉ Overlaps with</span>
+                <span className="font-semibold text-violet-700">⧉ Overlaps with</span>
               {overlaps.map((o) => (
                 <button
                   key={o.image_id}
                   onClick={() => setCompare({ partner: o, focus: null })}
-                  title={o.status === "rejected" ? "Marked as different area" : "Compare side by side"}
                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-medium max-w-[260px] ${
                     o.status === "rejected"
                       ? "bg-slate-50 border-slate-300 text-slate-400 line-through hover:bg-slate-100"
@@ -1027,9 +1051,12 @@ function Dashboard() {
                 </button>
               ))}
               {overlaps.some((o) => o.status === "auto" && o.strength === "weak") && (
-                <span className="text-amber-700">⚠ weak match</span>
+                <Tip text="The app isn't sure these photos overlap. Compare them and confirm or reject.">
+                  <span className="text-amber-700 cursor-help">⚠ weak match</span>
+                </Tip>
               )}
-              <label className="ml-auto flex items-center gap-1.5 text-violet-700 cursor-pointer select-none">
+              <span className="inline-flex ml-auto">
+              <label className="flex items-center gap-1.5 text-violet-700 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={showOverlaps}
@@ -1038,6 +1065,7 @@ function Dashboard() {
                 />
                 Shade shared areas
               </label>
+              </span>
             </div>
           )}
 
@@ -1079,7 +1107,7 @@ function Dashboard() {
                 selectedDet
                   ? undefined
                   : addMode
-                  ? `Draw a box to add a ${EGG_LABEL[addType].toLowerCase()} egg · scroll wheel zooms the image`
+                  ? `Draw a box to add a ${EGG_LABEL[addType]} egg · scroll wheel zooms the image`
                   : "Click a box to select · scroll wheel zooms the image · drag to pan when zoomed"
               }
             />
@@ -1144,12 +1172,11 @@ function Dashboard() {
                     onClick={() => handleConfirm(selectedDet.id)}
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 text-white text-xs font-semibold rounded-lg hover:bg-green-700 transition-colors"
                   >
-                    ✓ Confirm {EGG_LABEL[eggTypeOf(selectedDet)].toLowerCase()}
+                    ✓ Confirm {EGG_LABEL[eggTypeOf(selectedDet)]}
                   </button>
                 )}
                 <button
                   onClick={() => handleSetType(selectedDet.id, otherType(eggTypeOf(selectedDet)))}
-                  title="Relabel this box as the other egg type (it then counts as that type)"
                   className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
                     otherType(eggTypeOf(selectedDet)) === "trichuris"
                       ? "bg-cyan-600 text-white hover:bg-cyan-700"
@@ -1157,7 +1184,7 @@ function Dashboard() {
                   }`}
                 >
                   <ArrowLeftRight size={13} strokeWidth={2.25} />
-                  It&apos;s {EGG_LABEL[otherType(eggTypeOf(selectedDet))].toLowerCase()}
+                  It&apos;s {EGG_LABEL[otherType(eggTypeOf(selectedDet))]}
                 </button>
                 <button
                   onClick={() => handleDelete(selectedDet.id)}

@@ -2,22 +2,33 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { listBatches, deleteBatch, renameBatch, PHOTOS_DELETED_AFTER_CHECK } from "@/lib/api";
+import Link from "next/link";
+import {
+  listBatches, deleteBatch, renameBatch, getStorage, fmtBytes, PHOTOS_DELETED_AFTER_CHECK, type StorageInfo,
+} from "@/lib/api";
 import type { BatchListRow } from "@/lib/types";
 import BatchUpload from "@/components/BatchUpload";
 import InlineEdit from "@/components/InlineEdit";
 import WelcomeGuide, { useWelcomeGuide } from "@/components/WelcomeGuide";
-import { HelpCircle, RefreshCw, Trash2 } from "lucide-react";
+import StoragePanel from "@/components/StoragePanel";
+import Tip from "@/components/Tip";
+import { AlertTriangle, HardDrive, HelpCircle, RefreshCw, Trash2 } from "lucide-react";
 
-const STATUS_CONFIG: Record<string, { label: string; cls: string }> = {
-  pending:    { label: "Pending",    cls: "bg-slate-100 text-slate-500"  },
-  processing: { label: "Processing", cls: "bg-blue-50  text-blue-600"   },
-  done:       { label: "Complete",   cls: "bg-green-50 text-green-700"  },
-  reviewed:   { label: "Complete",   cls: "bg-green-50 text-green-700"  },
+const STATUS_CONFIG: Record<string, { label: string; cls: string; tip: string }> = {
+  pending:    { label: "Pending",    cls: "bg-slate-100 text-slate-500", tip: "Waiting to start" },
+  processing: { label: "Processing", cls: "bg-blue-50  text-blue-600",   tip: "The app is counting the eggs" },
+  done:       { label: "Complete",   cls: "bg-green-50 text-green-700",  tip: "Counted. Open it to check the eggs" },
+  reviewed:   { label: "Complete",   cls: "bg-green-50 text-green-700",  tip: "Counted. Open it to check the eggs" },
 };
 
-const FINISHED = { label: "Finished", cls: "bg-slate-100 text-slate-600" };
-const NOT_FINISHED = { label: "Not finished", cls: "bg-amber-50 text-amber-700" };
+const FINISHED = {
+  label: "Finished", cls: "bg-slate-100 text-slate-600",
+  tip: "Checked and finished: the photos are deleted, the counts and report are kept",
+};
+const NOT_FINISHED = {
+  label: "Not finished", cls: "bg-amber-100 text-amber-800 ring-1 ring-amber-300",
+  tip: "Its photos are still on this computer. Open it and click Finish batch when the checking is done",
+};
 
 const SEVERITY_CONFIG: Record<string, { cls: string }> = {
   Negative: { cls: "bg-slate-100 text-slate-500" },
@@ -37,12 +48,15 @@ export default function WorkspacePage() {
   const [batches, setBatches] = useState<BatchListRow[]>([]);
   const [loadingList, setLoadingList] = useState(true);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [storage, setStorage] = useState<StorageInfo | null>(null);
+  const [showStorage, setShowStorage] = useState(false);
   const guide = useWelcomeGuide();
 
   const refresh = useCallback(async () => {
     try {
       const data = await listBatches();
       setBatches(data);
+      if (PHOTOS_DELETED_AFTER_CHECK) getStorage().then(setStorage).catch(() => {});
     } catch {
       // silently — table just stays stale
     } finally {
@@ -72,25 +86,71 @@ export default function WorkspacePage() {
       <div className="max-w-7xl mx-auto px-4 py-8">
 
         {guide.open && <WelcomeGuide onClose={guide.close} />}
+        {showStorage && <StoragePanel onClose={() => { setShowStorage(false); refresh(); }} />}
 
         {/* Page header */}
         <div className="mb-8 flex items-start justify-between gap-4">
           <div>
             <h1 className="text-[28px] font-bold text-slate-900 tracking-tight leading-tight">
-              FEC Workspace
+              KatoScan Workspace
             </h1>
             <p className="text-sm text-slate-500 mt-1">
-              Upload microscopy images, detect hookworm and Trichuris eggs, and review results
+              Upload microscopy images, detect Hookworm and Trichuris eggs, and review results
             </p>
           </div>
-          <button
-            onClick={guide.show}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-600 bg-white border border-gray-200 rounded-lg hover:bg-slate-50 transition-colors flex-shrink-0"
-          >
-            <HelpCircle size={14} strokeWidth={2} />
-            How it works
-          </button>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {PHOTOS_DELETED_AFTER_CHECK && (
+                <button
+                  onClick={() => setShowStorage(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-600 bg-white border border-gray-200 rounded-lg hover:bg-slate-50 transition-colors"
+                >
+                  <HardDrive size={14} strokeWidth={2} />
+                  Storage{storage ? ` · ${fmtBytes(storage.photos_bytes)} of photos` : ""}
+                </button>
+            )}
+              <button
+                onClick={guide.show}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-600 bg-white border border-gray-200 rounded-lg hover:bg-slate-50 transition-colors"
+              >
+                <HelpCircle size={14} strokeWidth={2} />
+                How it works
+              </button>
+          </div>
         </div>
+
+        {/* Unfinished batches still keep their photos: say so loudly */}
+        {PHOTOS_DELETED_AFTER_CHECK && (() => {
+          const open = batches.filter((b) => (b.status === "done" || b.status === "reviewed") && !b.photos_deleted);
+          if (!open.length) return null;
+          const bytes = storage?.batches.filter((x) => open.some((b) => b.id === x.id)).reduce((a, x) => a + x.photos_bytes, 0);
+          return (
+            <div className="mb-6 flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 px-5 py-4">
+              <AlertTriangle size={20} strokeWidth={2.25} className="mt-0.5 flex-shrink-0 text-amber-600" />
+              <div className="min-w-0 flex-1 text-sm text-amber-900">
+                <p className="font-semibold">
+                  {open.length} batch{open.length !== 1 ? "es are" : " is"} not finished
+                  {bytes ? ` · ${fmtBytes(bytes)} of photos still on this computer` : ""}
+                </p>
+                <p className="mt-0.5 text-amber-800">
+                  When you&apos;ve checked a batch, open it and click <span className="font-semibold">Finish batch</span>.
+                  That deletes its photos and keeps the counts and report.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {open.slice(0, 6).map((b) => (
+                    <Link
+                      key={b.id}
+                      href={`/batches/view?id=${b.id}`}
+                      className="inline-flex max-w-[240px] items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                    >
+                      <span className="truncate">{b.name}</span> →
+                    </Link>
+                  ))}
+                  {open.length > 6 && <span className="self-center text-xs text-amber-700">and {open.length - 6} more below</span>}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         <div className="grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-6 items-start">
 
@@ -119,13 +179,13 @@ export default function WorkspacePage() {
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">{batches.length} total</p>
               </div>
-              <button
-                onClick={refresh}
-                className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600 transition-colors"
-              >
-                <RefreshCw size={11} strokeWidth={2} />
-                Refresh
-              </button>
+                <button
+                  onClick={refresh}
+                  className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600 transition-colors"
+                >
+                  <RefreshCw size={11} strokeWidth={2} />
+                  Refresh
+                </button>
             </div>
 
             {loadingList ? (
@@ -189,12 +249,13 @@ export default function WorkspacePage() {
 
                           {/* Status */}
                           <td className="px-5 py-3.5">
-                            <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium ${statusCfg.cls}`}>
-                              {isProcessing && (
-                                <span className="h-1.5 w-1.5 rounded-full bg-blue-500 animate-ping" />
-                              )}
-                              {statusCfg.label}
-                            </span>
+                              <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium ${statusCfg.cls}`}>
+                                {isProcessing && (
+                                  <span className="h-1.5 w-1.5 rounded-full bg-blue-500 animate-ping" />
+                                )}
+                                {statusCfg === NOT_FINISHED && <AlertTriangle size={11} strokeWidth={2.5} />}
+                                {statusCfg.label}
+                              </span>
                           </td>
 
                           {/* EPG + WHO intensity, one column per egg type */}
@@ -202,12 +263,12 @@ export default function WorkspacePage() {
                             <td key={sp.key} className="px-5 py-3.5 whitespace-nowrap">
                               {isDone ? (
                                 <div className="flex items-center gap-2">
-                                  <span className="tabular-nums font-medium text-slate-900">
-                                    {sp.epg.toLocaleString()}
-                                  </span>
-                                  <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${(SEVERITY_CONFIG[sp.severity] ?? SEVERITY_CONFIG.Negative).cls}`}>
-                                    {sp.severity}
-                                  </span>
+                                    <span className="tabular-nums font-medium text-slate-900">
+                                      {sp.epg.toLocaleString()}
+                                    </span>
+                                    <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${(SEVERITY_CONFIG[sp.severity] ?? SEVERITY_CONFIG.Negative).cls}`}>
+                                      {sp.severity}
+                                    </span>
                                 </div>
                               ) : (
                                 <span className="text-slate-300">—</span>
@@ -222,14 +283,15 @@ export default function WorkspacePage() {
 
                           {/* Delete */}
                           <td className="px-5 py-3.5 text-right">
-                            <button
-                              onClick={(e) => { e.stopPropagation(); handleDelete(b.id); }}
-                              disabled={deletingId === b.id}
-                              className="text-slate-300 hover:text-red-500 transition-colors disabled:opacity-40"
-                              title="Delete"
-                            >
-                              <Trash2 size={14} strokeWidth={1.75} />
-                            </button>
+                            <Tip text="Delete this analysis: its counts, report and any photos">
+                              <button
+                                onClick={(e) => { e.stopPropagation(); handleDelete(b.id); }}
+                                disabled={deletingId === b.id}
+                                className="text-slate-300 hover:text-red-500 transition-colors disabled:opacity-40"
+                              >
+                                <Trash2 size={14} strokeWidth={1.75} />
+                              </button>
+                            </Tip>
                           </td>
                         </tr>
                       );

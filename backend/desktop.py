@@ -1,17 +1,17 @@
 """
-FEC Combined as a desktop app: starts the backend on this computer and shows
+KatoScan as a desktop app: starts the backend on this computer and shows
 the dashboard in its own window. Nothing leaves the computer; no internet,
 Python, Node or terminal needed.
 
     python desktop.py            run from source (after `npm run export` in frontend/
                                  and copying frontend/out to backend/web, see build_desktop.py)
-    "FEC Combined.exe" / .app    the packaged app (tools/build_desktop.py)
+    "KatoScan.exe" / .app    the packaged app (tools/build_desktop.py)
     ... --selftest               start, check the model and the pages, exit (used by the builds)
 
 The user's batches (database + photos) live in their own app-data folder,
 not in the app, so updating or moving the app keeps them:
-    Windows  %LOCALAPPDATA%\\FEC Combined
-    Mac      ~/Library/Application Support/FEC Combined
+    Windows  %LOCALAPPDATA%\\KatoScan
+    Mac      ~/Library/Application Support/KatoScan
 """
 import multiprocessing
 import os
@@ -22,7 +22,8 @@ import time
 import urllib.request
 from pathlib import Path
 
-APP_NAME = "FEC Combined"
+APP_NAME = "KatoScan"
+OLD_APP_NAMES = ("FEC Combined",)   # the app's earlier name: its data folder is moved over once
 PREFERRED_PORT = 8765
 HOST = "127.0.0.1"   # this computer only: nothing is reachable from the network
 
@@ -34,7 +35,18 @@ def user_data_dir() -> Path:
         base = Path.home() / "Library" / "Application Support"
     else:
         base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
-    return base / APP_NAME
+    data = base / APP_NAME
+    if not data.exists():
+        # Updating from "FEC Combined": keep the user's batches by renaming its folder
+        for old_name in OLD_APP_NAMES:
+            old = base / old_name
+            if old.is_dir():
+                try:
+                    old.rename(data)
+                except OSError:
+                    return old   # still in use (the old app is open?): use it as it is this time
+                break
+    return data
 
 
 def _setup_logging(data: Path) -> Path:
@@ -101,7 +113,7 @@ def _wait_ready(port: int, timeout: float = 120) -> bool:
 
 LOADING_HTML = """<!doctype html><html><body style="margin:0;height:100vh;display:flex;align-items:center;
 justify-content:center;font-family:system-ui,sans-serif;background:#f8fafc;color:#334155">
-<div style="text-align:center"><div style="font-size:22px;font-weight:600">FEC Combined</div>
+<div style="text-align:center"><div style="font-size:22px;font-weight:600">KatoScan</div>
 <div style="margin-top:8px;font-size:14px;color:#64748b">Starting… loading the egg model</div></div></body></html>"""
 
 
@@ -114,6 +126,7 @@ class DesktopApi:
     # native internals, which floods the log and freezes the app.
     def __init__(self):
         self._window = None
+        self._saved: set[str] = set()   # reports saved this session: the only files reveal_file shows
 
     def save_file(self, name: str, data_b64: str):
         import base64
@@ -125,8 +138,25 @@ class DesktopApi:
             return None
         path = picked if isinstance(picked, str) else picked[0]
         Path(path).write_bytes(base64.b64decode(data_b64))
+        self._saved.add(str(Path(path).resolve()))
         print(f"[desktop] saved {path}")
         return path
+
+    def reveal_file(self, path: str):
+        """Open File Explorer / Finder at a report saved with save_file, the file selected."""
+        import subprocess
+
+        p = Path(path).resolve()
+        if str(p) not in self._saved or not p.exists():
+            return False
+        if sys.platform == "win32":
+            # explorer wants the comma form as one argument; it exits 1 even when it worked
+            subprocess.Popen(f'explorer /select,"{p}"')
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", "-R", str(p)])
+        else:
+            subprocess.Popen(["xdg-open", str(p.parent)])
+        return True
 
     def set_close_warning(self, on: bool):
         """The page turns this on while a checked batch is open but not finished:

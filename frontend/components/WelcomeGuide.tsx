@@ -30,8 +30,8 @@ type Step = { title: string; intro?: string; shots: Shot[]; marks?: string[]; no
 
 const STEPS: Step[] = [
   {
-    title: "Welcome to FEC Combined",
-    intro: "FEC Combined finds hookworm and Trichuris eggs in Kato-Katz photos and works out the EPG. "
+    title: "Welcome to KatoScan",
+    intro: "KatoScan finds Hookworm and Trichuris eggs in Kato-Katz photos and works out the EPG. "
       + "Everything runs on this laptop: no internet is needed and your photos never leave the computer.",
     shots: [{ src: "/guide/0-welcome.jpg", alt: "A finished batch with its egg counts and EPG" }],
     note: "This guide shows the steps with pictures. Open it again any time with “How it works” at the top right.",
@@ -42,7 +42,7 @@ const STEPS: Step[] = [
     marks: [
       "Type a sample label, for example the slide or participant ID.",
       "Check the EPG multiplier: 24 is the standard 41.7 mg Kato-Katz template.",
-      "Drag the photos (or a ZIP of photos) into this box, or click it to choose them.",
+      "Drag the photos, a folder of photos or a ZIP into this box, or click it to choose them.",
       "Click Start analysis.",
     ],
   },
@@ -61,12 +61,11 @@ const STEPS: Step[] = [
     shots: [{ src: "/guide/4-review.jpg", alt: "Checking a photo" }],
     marks: [
       "Photos with boxes to check are listed first. Click a photo to open it.",
-      "Amber boxes are eggs the app isn't sure about. Click the box.",
+      "Yellow boxes are eggs the app isn't sure about. Click the box.",
       "Click Confirm if it is an egg, switch the egg type, or Remove it if it isn't.",
       "Missed an egg? Click Add box and draw a box around it.",
     ],
-    note: "Once every amber box is confirmed or removed, the photo counts as reviewed. "
-      + "The Mark reviewed button is optional: it only moves the photo into the list's Reviewed section.",
+    note: "Once every yellow box is confirmed or removed, the photo is done. Hover over the small badges and icons to see what they mean.",
   },
   {
     title: "4. Download the report",
@@ -81,8 +80,9 @@ const STEPS: Step[] = [
 
 const FINISH_STEP: Step = {
   title: "5. Finish the batch",
-  intro: "The app doesn't keep photos. When you've finished checking, click Finish batch. "
-    + "Leaving the batch asks you the same question.",
+  intro: "The app doesn't keep photos. When you've finished checking and downloaded the report, click the green "
+    + "Finish batch button. Until you do, a yellow bar on the main page reminds you, "
+    + "and leaving the batch asks you the same question.",
   shots: [
     { src: "/guide/6-finish-button.jpg", alt: "The Finish batch button", maxW: 560 },
     { src: "/guide/6-finish-question.jpg", alt: "The question before the photos are deleted", maxW: 380 },
@@ -91,7 +91,8 @@ const FINISH_STEP: Step = {
     "Yes: the batch's photos are deleted. The counts, EPG and report stay, and you can still download the report.",
     "No: go back and keep checking. Nothing is deleted.",
   ],
-  note: "After finishing you can't look at the photos or change the boxes again, so only finish when the checking is done.",
+  note: "After finishing you can't look at the photos or change the boxes again, so only finish when the checking is done. "
+    + "Storage, at the top right of the main page, shows how much space photos take and lets you see that a finished batch's photos are gone.",
 };
 
 function Mark({ n }: { n: number }) {

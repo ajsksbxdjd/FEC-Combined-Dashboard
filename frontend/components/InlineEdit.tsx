@@ -102,12 +102,13 @@ export default function InlineEdit({
       className={`group/ie inline-flex items-center gap-1.5 min-w-0 max-w-full ${saving ? "opacity-50" : ""}`}
     >
       {/* Text — cursor-text signals clickability; min-w-0 + truncate keep it in bounds */}
-      <span
-        className={`${displayClassName} min-w-0 truncate cursor-text`}
-        onClick={startEdit}
-        title="Click to rename"
-      >
-        {value}
+      <span className="inline-flex min-w-0">
+        <span
+          className={`${displayClassName} min-w-0 truncate cursor-text`}
+          onClick={startEdit}
+        >
+          {value}
+        </span>
       </span>
 
       {/* Pencil icon — hidden until the wrapper is hovered */}
@@ -117,7 +118,6 @@ export default function InlineEdit({
         onClick={startEdit}
         tabIndex={-1}
         aria-label="Rename"
-        title="Rename"
         className="flex-shrink-0 text-slate-300 hover:text-slate-500 transition-colors
                    opacity-0 group-hover/ie:opacity-100"
       >

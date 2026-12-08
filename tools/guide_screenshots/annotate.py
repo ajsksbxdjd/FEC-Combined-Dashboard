@@ -58,6 +58,10 @@ def open_raw(name):
     return img, ImageDraw.Draw(img)
 
 
+# 0. Welcome: a checked batch, no marks
+img, d = open_raw("3-final")
+save(img, "0-welcome")
+
 # 1. Start an analysis: label, multiplier, photos, start
 img, d = open_raw("1-upload")
 t = targets("1-upload")
@@ -91,25 +95,20 @@ arrow(d, (x1 + 170, y1 + 150), (x1 + 14, y1 + 6))
 c, rm = t[2], t[3]
 x0, y0, x1, y1 = box(d, {"x": c["x"], "y": min(c["y"], rm["y"]), "w": rm["x"] + rm["w"] - c["x"], "h": max(c["h"], rm["h"])})
 badge(d, 3, x0 + 4, y0 - 4)
-add_box = {"x": 1740 / S, "y": 104 / S, "w": 132 / S, "h": 44 / S}
-# (Mark reviewed is optional, so the guide doesn't point at it)
-x0, y0, x1, y1 = box(d, add_box); badge(d, 4, x0 + 2, y1)
+x0, y0, x1, y1 = box(d, t[4]); badge(d, 4, x0 + 2, y1)
 save(img, "4-review")
 
-# 5. Download: Excel / CSV (toolbar from the final shot)
-img, d = open_raw("3-final")
-img = img.crop((1040, 100, 1900, 236)); d = ImageDraw.Draw(img)
-excel = {"x": (1451 - 1040) / S, "y": (146 - 100) / S, "w": 110 / S, "h": 42 / S}
-csv = {"x": (1586 - 1040) / S, "y": (146 - 100) / S, "w": 75 / S, "h": 42 / S}
-x0, y0, x1, y1 = box(d, excel, pad=5); badge(d, 1, x0 - 2, y0 + 2, rad=18)
-x0, y0, x1, y1 = box(d, csv, pad=5); badge(d, 2, x1 + 2, y0 + 2, rad=18)
+# 5. Download: Excel / CSV (the toolbar)
+img, d = open_raw("5-download")
+t = targets("5-download")
+x0, y0, x1, y1 = box(d, t[0], pad=5); badge(d, 1, x0 - 2, y0 + 2, rad=18)
+x0, y0, x1, y1 = box(d, t[1], pad=5); badge(d, 2, x1 + 2, y0 + 2, rad=18)
 save(img, "5-download", width=860)
 
-# 6. Finish: the button, then the question
-img, d = open_raw("3-final")
-img = img.crop((1040, 100, 1900, 236)); d = ImageDraw.Draw(img)
-fin = {"x": (1687 - 1040) / S, "y": (145 - 100) / S, "w": 172 / S, "h": 44 / S}
-x0, y0, x1, y1 = box(d, fin, pad=5)
+# 6. Finish: the green button in the toolbar, then the question
+img, d = open_raw("6-finish-button")
+t = targets("6-finish-button")
+x0, y0, x1, y1 = box(d, t[0], pad=6)
 tall = Image.new("RGB", (img.width, img.height + 70), (248, 250, 252)); tall.paste(img, (0, 0))
 img, d = tall, ImageDraw.Draw(tall)
 arrow(d, (x0 - 120, img.height - 8), (x0 + 30, y1 + 8))

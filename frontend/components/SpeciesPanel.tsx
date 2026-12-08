@@ -50,12 +50,13 @@ export default function SpeciesPanel({ species: sp, factor = EPG_FACTOR_DEFAULT,
         <span className="inline-block w-3 h-3 rounded-sm" style={{ background: COLOR_ACCEPTED[sp.key] }} />
         <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wide">{sp.label}</h2>
         {updating && (
+          <span className="inline-flex ml-auto">
           <span
-            title="May still go down while the overlap check runs"
-            className="ml-auto inline-flex items-center gap-1 text-[10px] font-medium text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-px rounded-full"
+            className=" inline-flex items-center gap-1 text-[10px] font-medium text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-px rounded-full"
           >
             <Loader2 size={10} strokeWidth={2.5} className="animate-spin" />
             updating
+          </span>
           </span>
         )}
       </div>
@@ -111,12 +112,9 @@ export default function SpeciesPanel({ species: sp, factor = EPG_FACTOR_DEFAULT,
       {/* Band legend */}
       <div className={`mt-2 pt-2 border-t ${ic.border} grid grid-cols-3 gap-2 text-[11px] ${ic.text}`}>
         {bands.map((b) => (
-          <div
-            key={b.key}
-            className={`px-2 py-1 rounded-md tabular-nums ${
+          <div key={b.key} className={`px-2 py-1 rounded-md tabular-nums ${
               sp.severity === b.key ? `bg-white/60 font-bold ring-1 ${ic.ring}` : "opacity-60"
-            }`}
-          >
+            }`}>
             {b.text}
           </div>
         ))}

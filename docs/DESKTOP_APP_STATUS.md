@@ -1,24 +1,35 @@
 # Desktop app: status and how to carry on
 
-Goal (2026-12-08): ship FEC Combined as an offline desktop app that stakeholders download and run on Windows (x64 and ARM) and Macs (Apple Silicon and Intel). No server, no internet.
+Goal (2026-12-08): ship KatoScan (called FEC Combined until 2026-12-09) as an offline desktop app that stakeholders download and run on Windows (x64 and ARM) and Macs (Apple Silicon and Intel). No server, no internet.
 
-## When you wake up (2026-12-08)
+## Latest build (2026-12-09)
 
-All builds passed on GitHub: Windows, Mac Apple Silicon, Mac Intel, and the combined Mac app (self-tested as both chips).
-Run: https://github.com/ajsksbxdjd/FEC-Combined-Dashboard/actions/runs/48075455537 (branch `desktop-app`, commit `3d31c43`: Mac launcher built for both chips (no Rosetta prompt), photos deleted after checking, screenshot welcome guide, stale-page fix, Node 24 actions, Finish dialog above the photo toolbar, Mark reviewed dropped from the guide).
+Build: in progress (see the run below).
+Run: (being built) (branch `desktop-app`: renamed to KatoScan, Storage panel with Uninstall, folder drop, Mac ZIP fix, Saved-to note, green Finish batch).
 
 1. **Download the files.** Open the run link above while logged in to GitHub, scroll to **Artifacts**, download:
-   - `FEC-Combined-Windows` (zip holding `FEC-Combined-Setup-Windows.exe` and `FEC-Combined-Windows.zip`)
-   - `FEC-Combined-Mac` (zip holding `FEC-Combined-Mac.dmg`)
+   - `KatoScan-Windows` (zip holding `KatoScan-Setup-Windows.exe` and `KatoScan-Windows.zip`)
+   - `KatoScan-Mac` (zip holding `KatoScan-Mac.dmg`)
    Ignore `mac-arm64` / `mac-x86_64`: those are the halves the Mac app was made from. Artifacts are kept until 2027-03-07.
-2. **Try the Windows installer** on this laptop: run `FEC-Combined-Setup-Windows.exe` (SmartScreen: "More info" → "Run anyway"), open it from the Start menu, upload a small batch, close and reopen (the batch must still be there), and download the Excel/CSV report (a "Save as" box should appear; check the file is saved).
+2. **Try the Windows installer** on this laptop: run `KatoScan-Setup-Windows.exe` (SmartScreen: "More info" → "Run anyway"), open it from the Start menu, upload a small batch, close and reopen (the batch must still be there), and download the Excel/CSV report (a "Save as" box should appear; check the file is saved).
 3. **Get someone with a Mac to try the dmg** following `docs/INSTALL.md` (the first open needs "Open Anyway" in System Settings → Privacy & Security). This is the only thing no one has tried on a real Mac yet.
 4. **Then give stakeholders** the installer / dmg plus `docs/INSTALL.md`. For a numbered release, push a tag (`git tag v1.0.0; git push origin v1.0.0`): GitHub then builds again and makes a draft Release page with the three files attached.
 5. Optional: merge `desktop-app` into `main` when you're happy (the dev dashboard keeps working; see README).
 
-Note: an app started from inside the Claude app saves its data in Claude's own folder (`%LOCALAPPDATA%\Packages\Claude_...\LocalCache\Local\FEC Combined`), not the real one. Always test by double-clicking it yourself.
+Note: an app started from inside the Claude app saves its data in Claude's own folder (`%LOCALAPPDATA%\Packages\Claude_...\LocalCache\Local\KatoScan`), not the real one. Always test by double-clicking it yourself.
 
-## Latest changes (2026-12-08, afternoon)
+## Latest changes (2026-12-09)
+
+- **Renamed to KatoScan** (window, installers, Mac app, reports, guide). Repo name and internal ids are unchanged: `fec.db`, health id `fec-combined`, Inno `AppId`, Mac bundle id. Upgrading from FEC Combined: the app renames the old data folder on first start (`desktop.py` `OLD_APP_NAMES`); the Windows installer has the same AppId, so it updates the old install and removes the old folder and shortcuts (`[InstallDelete]`). On a Mac the old app has to be dragged to the Bin by hand.
+- **Storage** (main page, desktop only): the data folder path, buttons that open it in Explorer/Finder, and the space each batch's photos take. A finished batch shows *Deleted* (its folder is checked). Also **Uninstall the app** there: it deletes the data, then runs the Inno uninstaller silently (Windows) or moves the app to the Trash (Mac). Backend: `backend/routers/app_info.py`.
+- **Uploads:** you can drop folders (they are walked), ZIPs and photos without an extension are recognised by their content (Mac Safari unzips downloads by itself), and *Clear and choose again* is a red button.
+- **Finish batch** is a big green button; unfinished batches get a yellow bar on the main page; "Leave for now" is a real button. Finishing checks that the folder is really gone and returns an error if it isn't.
+- **Reports:** after *Save as*, a note shows where the file went, with *Show in Explorer/Finder*. Batch names with non-ASCII characters (e.g. "–") used to make the download fail (header encoding); fixed.
+- **Fewer hover hints**, only on unclear badges and icons (`frontend/components/Tip.tsx`); Mark reviewed removed; Hookworm/Trichuris capitalized; amber boxes are called yellow.
+- Inno uninstall (from Settings) asks whether to delete the batches folder too.
+- Not yet tried on real machines: folder drop and Uninstall in the Mac app, Uninstall in the Windows app, the Saved-to note with a real Save dialog, the rename upgrade path.
+
+## Earlier changes (2026-12-08, afternoon)
 
 - **Photos are not kept** (stakeholder choice "B"): when a batch is checked, *Finish batch* (or leaving the batch, which asks first) deletes its photos; counts, EPG and the Excel/CSV report stay. The batch list shows *Not finished* / *Finished*. Closing the window on an unfinished batch asks first and deletes nothing. Backend: `POST /api/batches/{id}/finish`, `batches.photos_deleted`. Only in the desktop app; the dev dashboard keeps photos.
 - **Welcome guide** on first start (and *How it works* button): `frontend/components/WelcomeGuide.tsx`, with screenshots of the app marked in red (`frontend/public/guide/`). To redo the screenshots after a UI change: run the backend with a test batch on port 8790, then `tools/guide_screenshots/capture.py <photos.zip>` and `annotate.py frontend/public/guide` (needs `pip install playwright`; uses Edge).
