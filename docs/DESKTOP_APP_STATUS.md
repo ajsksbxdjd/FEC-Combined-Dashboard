@@ -4,13 +4,13 @@ Goal (2026-12-08): ship KatoScan (called FEC Combined until 2026-12-09) as an of
 
 ## Latest build (2026-12-09)
 
-Build: in progress (see the run below).
-Run: (being built) (branch `desktop-app`: renamed to KatoScan, Storage panel with Uninstall, folder drop, Mac ZIP fix, Saved-to note, green Finish batch).
+All builds passed on GitHub: Windows (installer + zip), Mac Apple Silicon, Mac Intel, and the combined Mac app (self-tested as both chips).
+Run: https://github.com/ajsksbxdjd/FEC-Combined-Dashboard/actions/runs/48117573029 (branch `desktop-app`, commit `42bf1f2`: renamed to KatoScan, Storage panel with Uninstall, folder drop, Mac ZIP fix, Saved-to note, green Finish batch).
 
 1. **Download the files.** Open the run link above while logged in to GitHub, scroll to **Artifacts**, download:
    - `KatoScan-Windows` (zip holding `KatoScan-Setup-Windows.exe` and `KatoScan-Windows.zip`)
    - `KatoScan-Mac` (zip holding `KatoScan-Mac.dmg`)
-   Ignore `mac-arm64` / `mac-x86_64`: those are the halves the Mac app was made from. Artifacts are kept until 2027-03-07.
+   Ignore `mac-arm64` / `mac-x86_64`: those are the halves the Mac app was made from. Artifacts are kept until 2027-03-08.
 2. **Try the Windows installer** on this laptop: run `KatoScan-Setup-Windows.exe` (SmartScreen: "More info" → "Run anyway"), open it from the Start menu, upload a small batch, close and reopen (the batch must still be there), and download the Excel/CSV report (a "Save as" box should appear; check the file is saved).
 3. **Get someone with a Mac to try the dmg** following `docs/INSTALL.md` (the first open needs "Open Anyway" in System Settings → Privacy & Security). This is the only thing no one has tried on a real Mac yet.
 4. **Then give stakeholders** the installer / dmg plus `docs/INSTALL.md`. For a numbered release, push a tag (`git tag v1.0.0; git push origin v1.0.0`): GitHub then builds again and makes a draft Release page with the three files attached.
