@@ -18,6 +18,14 @@ Run: https://github.com/ajsksbxdjd/FEC-Combined-Dashboard/actions/runs/479836854
 
 Note: an app started from inside the Claude app saves its data in Claude's own folder (`%LOCALAPPDATA%\Packages\Claude_...\LocalCache\Local\FEC Combined`), not the real one. Always test by double-clicking it yourself.
 
+## Latest changes (2026-12-08, afternoon)
+
+- **Photos are not kept** (stakeholder choice "B"): when a batch is checked, *Finish batch* (or leaving the batch, which asks first) deletes its photos; counts, EPG and the Excel/CSV report stay. The batch list shows *Not finished* / *Finished*. Closing the window on an unfinished batch asks first and deletes nothing. Backend: `POST /api/batches/{id}/finish`, `batches.photos_deleted`. Only in the desktop app; the dev dashboard keeps photos.
+- **Welcome guide** on first start (and *How it works* button): `frontend/components/WelcomeGuide.tsx`.
+- **Stale page after an update** fixed (`Cache-Control` in `backend/main.py`, cache clear in `backend/desktop.py`).
+- Tested in the browser and a real app window (leave prompt, keep checking, finish → photos deleted, reports still download, close warning on/off). Not yet tried from the installer.
+- To do: build from the latest commit (GitHub run on push), replace the Drive files, update the Word install guide (photos part).
+
 ## Done and tested
 
 | Piece | Where | Tested |

@@ -105,6 +105,7 @@ export interface Batch {
   processed_count: number;
   confidence_threshold: number;
   epg_factor: number;            // EPG = eggs x this (depends on the Kato-Katz template)
+  photos_deleted?: boolean;      // finished: photos deleted, counts and reports kept
 }
 
 // EPG multiplier: 24 for the standard 41.7 mg Kato-Katz template; other kits
@@ -191,6 +192,7 @@ export interface Summary {
   duplicate_count: number;        // boxes excluded as cross-image duplicates
   overlap_pairs: number | null;   // confirmed overlapping image pairs; null = dedup never ran
   failed_images: number;          // images YOLO could not process on the last run
+  photos_deleted: boolean;        // finished: photos deleted, counts and reports kept
   images: SummaryImageRow[];
 }
 

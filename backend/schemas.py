@@ -118,6 +118,7 @@ class BatchOut(BaseModel):
     processed_count: int
     confidence_threshold: float
     epg_factor: float = 24
+    photos_deleted: bool = False   # batch finished: photos gone, results kept
 
 
 class SkippedFile(BaseModel):
@@ -195,6 +196,7 @@ class SummaryOut(BaseModel):
     duplicate_count: int = 0             # boxes excluded as cross-image duplicates
     overlap_pairs: Optional[int] = None  # confirmed overlapping image pairs; None = dedup never ran
     failed_images: int = 0               # images YOLO could not process on the last run
+    photos_deleted: bool = False         # batch finished: photos gone, results kept
     images: list[SummaryImageRow]
 
 

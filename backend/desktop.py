@@ -128,6 +128,17 @@ class DesktopApi:
         print(f"[desktop] saved {path}")
         return path
 
+    def set_close_warning(self, on: bool):
+        """The page turns this on while a checked batch is open but not finished:
+        closing the window then asks first (CLOSE_WARNING). Nothing is deleted."""
+        if self._window is not None:
+            self._window.confirm_close = bool(on)
+
+
+CLOSE_WARNING = ("You haven't finished this batch, so its photos are still kept.\n\n"
+                 "Close the app anyway? Next time, open the batch and click "
+                 "\"Finish batch\" when you're done checking.")
+
 
 def _clear_stale_page_cache(data: Path):
     """After an update, drop the window's cached pages: versions before the
@@ -211,6 +222,8 @@ def main() -> int:
         width=1440, height=920, min_size=(1000, 650),
     )
     api._window = window
+    # Each page load starts without the close warning; an unfinished batch's page turns it on
+    window.events.loaded += lambda: setattr(window, "confirm_close", False)
 
     def load_when_ready():
         if _wait_ready(port):
@@ -221,7 +234,8 @@ def main() -> int:
 
     try:
         webview.start(load_when_ready, gui="edgechromium" if sys.platform == "win32" else None,
-                      private_mode=False, storage_path=str(data / "webview"))
+                      private_mode=False, storage_path=str(data / "webview"),
+                      localization={"global.quitConfirmation": CLOSE_WARNING})
     except Exception as e:  # e.g. Windows without the WebView2 runtime
         print(f"[desktop] app window failed ({e}); opening the browser")
         return _browser_fallback(port, url)

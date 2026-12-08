@@ -23,6 +23,9 @@ import {
   markNotDuplicate,
   getImageOverlaps,
   setDetectionType,
+  finishBatch,
+  setCloseWarning,
+  PHOTOS_DELETED_AFTER_CHECK,
 } from "@/lib/api";
 import type {
   ImageListRow,
@@ -72,6 +75,67 @@ const EGG_BTN: Record<EggType, { on: string; dot: string }> = {
 // The batch is chosen by ?id= (/batches/view?id=5), not by the path, so the
 // page can be exported as a plain file for the desktop app (npm run export).
 // useSearchParams needs a Suspense boundary in an exported page.
+/** "Finished checking?" — photos are deleted for good once the user says yes. */
+function FinishDialog({
+  batchName, photoCount, leaving, busy, error, onFinish, onKeepChecking, onLeaveLater,
+}: {
+  batchName: string;
+  photoCount: number;
+  leaving: boolean;          // opened by leaving the batch (vs. the Finish button)
+  busy: boolean;
+  error: string;
+  onFinish: () => void;
+  onKeepChecking: () => void;
+  onLeaveLater: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true">
+      <div className="w-full max-w-md rounded-2xl bg-white shadow-xl p-6 space-y-4">
+        <div className="flex items-start gap-3">
+          <AlertTriangle size={22} strokeWidth={2.25} className="text-amber-500 flex-shrink-0 mt-0.5" />
+          <div className="space-y-2">
+            <h2 className="text-lg font-bold text-slate-900">Have you finished checking this batch?</h2>
+            <p className="text-sm text-slate-600">
+              The app does not keep photos. When you finish <span className="font-semibold">{batchName}</span>,
+              its {photoCount} photo{photoCount !== 1 ? "s are" : " is"} deleted from the app to save space.
+            </p>
+            <p className="text-sm text-slate-600">
+              The egg counts, EPG and the Excel / CSV report stay, but you won&apos;t be able to look at the
+              photos or change the boxes again. <span className="font-semibold">This can&apos;t be undone.</span>
+            </p>
+          </div>
+        </div>
+        {error && <p className="text-sm text-red-600">{error}</p>}
+        <div className="flex flex-col gap-2 pt-1">
+          <button
+            onClick={onFinish}
+            disabled={busy}
+            className="w-full px-4 py-2.5 text-sm font-semibold bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-60 transition-colors"
+          >
+            {busy ? "Deleting photos…" : "Yes, I'm done – delete the photos"}
+          </button>
+          <button
+            onClick={onKeepChecking}
+            disabled={busy}
+            className="w-full px-4 py-2.5 text-sm font-semibold bg-white text-slate-700 border border-gray-200 rounded-lg hover:bg-slate-50 transition-colors"
+          >
+            No, keep checking
+          </button>
+          {leaving && (
+            <button
+              onClick={onLeaveLater}
+              disabled={busy}
+              className="w-full px-4 py-1.5 text-xs text-slate-500 hover:text-slate-700 hover:underline"
+            >
+              Leave for now and finish later (photos are kept until then)
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function DashboardPage() {
   return (
     <Suspense fallback={null}>
@@ -124,6 +188,53 @@ function Dashboard() {
     unmountedRef.current = false; // reset: React dev mode mounts effects twice
     return () => { unmountedRef.current = true; };
   }, []);
+
+  // ── finishing a batch (desktop app) ───────────────────────────────────────
+  // The app doesn't keep photos: once the batch is checked they are deleted and
+  // only the counts and reports stay. Leaving a checked-but-unfinished batch asks
+  // first; closing the window asks too (desktop.py), and deletes nothing.
+  const [leaveTo, setLeaveTo] = useState<string | null>(null);   // modal open: where "leave" goes
+  const [finishing, setFinishing] = useState(false);
+  const [finishError, setFinishError] = useState("");
+  const canFinish = PHOTOS_DELETED_AFTER_CHECK && !!summary && !summary.photos_deleted && !processing;
+  const guardLeave = canFinish && dedupState !== "running";
+
+  useEffect(() => {
+    setCloseWarning(canFinish);
+    return () => setCloseWarning(false);
+  }, [canFinish]);
+
+  useEffect(() => {
+    if (!guardLeave) return;
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as HTMLElement | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a || e.defaultPrevented || e.button !== 0) return;
+      const url = new URL(a.href, window.location.href);
+      if (url.origin !== window.location.origin) return;
+      if (url.pathname === window.location.pathname && url.search === window.location.search) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setFinishError("");
+      setLeaveTo(url.pathname + url.search);
+    };
+    document.addEventListener("click", onClick, true);   // capture: before Next's <Link> navigates
+    return () => document.removeEventListener("click", onClick, true);
+  }, [guardLeave]);
+
+  const handleFinish = async (thenGo: string | null) => {
+    setFinishing(true);
+    setFinishError("");
+    try {
+      await finishBatch(batchId);
+      setLeaveTo(null);
+      if (thenGo) router.push(thenGo);
+      else setSummary((prev) => (prev ? { ...prev, photos_deleted: true } : prev));
+    } catch (e) {
+      setFinishError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setFinishing(false);
+    }
+  };
 
   // Block browser page zoom (ctrl/cmd+wheel, trackpad pinch); image zoom is in ImageAnnotator
   useEffect(() => {
@@ -507,11 +618,82 @@ function Dashboard() {
     );
   }
 
+  // Finished batch: photos are gone, show the results and the reports only
+  if (summary.photos_deleted) {
+    return (
+      <div className="flex flex-col bg-slate-50 min-h-[calc(100vh-64px)]">
+        <div className="flex items-center gap-4 px-6 py-4 bg-white border-b border-gray-200">
+          <Link href="/batches" className="text-xs text-slate-400 hover:text-slate-600 transition-colors flex-shrink-0">
+            ← Back
+          </Link>
+          <h1 className="text-[28px] font-bold text-slate-900 tracking-tight truncate flex-1 min-w-0 leading-tight">
+            {summary.batch_name}
+          </h1>
+          <button
+            onClick={() => handleDownload("xlsx")}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex-shrink-0"
+          >
+            <Download size={13} strokeWidth={2} />
+            Excel
+          </button>
+          <button
+            onClick={() => handleDownload("csv")}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white text-slate-600 border border-gray-200 rounded-lg hover:bg-slate-50 transition-colors flex-shrink-0"
+          >
+            CSV
+          </button>
+        </div>
+        <div className="flex items-center gap-3 px-6 py-3 bg-slate-100 border-b border-gray-200">
+          <CheckCircle2 size={18} strokeWidth={2.25} className="text-slate-500 flex-shrink-0" />
+          <p className="text-sm text-slate-700">
+            <span className="font-semibold">Finished.</span> This batch&apos;s photos were deleted after checking.
+            The counts below and the Excel / CSV report are kept.
+          </p>
+        </div>
+        <div className="px-6 py-5 space-y-4">
+          <div className="grid grid-cols-3 gap-4">
+            {([
+              ["Total Eggs (both)", summary.total_eggs.toLocaleString()],
+              ["Images", summary.image_count.toLocaleString()],
+              ["Images with eggs", summary.positive_count.toLocaleString()],
+            ] as const).map(([label, value]) => (
+              <div key={label} className="border border-gray-200 rounded-xl px-5 py-4 bg-white">
+                <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">{label}</p>
+                <p className="text-[32px] font-bold tabular-nums leading-none text-blue-600">{value}</p>
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {summary.species.map((sp) => (
+              <SpeciesPanel key={sp.key} species={sp} factor={summary.epg_factor} updating={false} />
+            ))}
+          </div>
+          <p className="text-xs text-slate-500 tabular-nums">
+            EPG = eggs of that type × {fmtFactor(summary.epg_factor)} · threshold {Math.round(summary.threshold * 100)}%
+            {summary.overlap_pairs !== null && <> · {summary.duplicate_count} duplicate eggs excluded across {summary.overlap_pairs} overlapping photo pairs</>}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   const currentRow = imageList[currentIndex];
   const totalReview = imageList.reduce((a, r) => a + r.review_count, 0);
 
   return (
     <div className="flex flex-col bg-slate-50">
+      {leaveTo !== null && (
+        <FinishDialog
+          batchName={summary.batch_name}
+          photoCount={summary.image_count}
+          leaving={leaveTo !== ""}
+          busy={finishing}
+          error={finishError}
+          onFinish={() => handleFinish(leaveTo || null)}
+          onKeepChecking={() => setLeaveTo(null)}
+          onLeaveLater={() => { const to = leaveTo; setLeaveTo(null); if (to) router.push(to); }}
+        />
+      )}
 
       {/* ── 1. Top toolbar ───────────────────────────────────────────────── */}
       <div className="flex items-center gap-4 px-6 py-4 bg-white border-b border-gray-200 flex-shrink-0">
@@ -575,6 +757,19 @@ function Dashboard() {
         >
           CSV
         </button>
+        {canFinish && (
+          <button
+            onClick={() => { setFinishError(""); setLeaveTo(""); }}
+            disabled={dedupState === "running"}
+            title={dedupState === "running"
+              ? "Wait for the overlap check to finish"
+              : "Done checking: delete this batch's photos, keep the counts and reports"}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white text-red-600 border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-50 transition-colors flex-shrink-0"
+          >
+            <CheckCircle2 size={13} strokeWidth={2} />
+            Finish batch
+          </button>
+        )}
       </div>
 
       {/* ── 1b. Overlap check status ─────────────────────────────────────── */}

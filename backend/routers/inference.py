@@ -103,6 +103,8 @@ def run_inference_endpoint(batch_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="No images uploaded to this batch")
     if batch.status == "processing":
         raise HTTPException(status_code=400, detail="Inference already running")
+    if batch.photos_deleted:
+        raise HTTPException(status_code=409, detail="This batch is finished: its photos were deleted after checking")
 
     batch.status = "processing"
     _update_progress(db, batch_id)

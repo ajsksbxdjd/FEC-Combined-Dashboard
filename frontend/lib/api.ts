@@ -93,6 +93,13 @@ export const getBatch = (id: number) => apiFetch<BatchDetail>(`/batches/${id}`);
 export const deleteBatch = (id: number) =>
   fetch(`${BASE}/batches/${id}`, { method: "DELETE" });
 
+/** Finished checking: delete the batch's photos, keep counts and reports. Cannot be undone. */
+export const finishBatch = (id: number) =>
+  apiFetch<Batch>(`/batches/${id}/finish`, { method: "POST" });
+
+/** The desktop app deletes a batch's photos once it is checked; the dev dashboard keeps them. */
+export const PHOTOS_DELETED_AFTER_CHECK = DESKTOP;
+
 /** Rename a batch — returns the updated Batch. */
 export const renameBatch = (id: number, name: string) =>
   apiFetch<Batch>(`/batches/${id}`, {
@@ -423,7 +430,15 @@ export const downloadReport = async (batchId: number, format: "xlsx" | "csv" = "
 };
 
 /** The desktop app's window (backend/desktop.py) offers a native "Save as" dialog. */
-type DesktopApi = { save_file: (name: string, base64: string) => Promise<string | null> };
+type DesktopApi = {
+  save_file: (name: string, base64: string) => Promise<string | null>;
+  set_close_warning?: (on: boolean) => Promise<void>;
+};
+
+/** Desktop app: ask before closing the window while an unfinished batch is open. */
+export function setCloseWarning(on: boolean): void {
+  desktopApi()?.set_close_warning?.(on)?.catch?.(() => {});
+}
 const desktopApi = (): DesktopApi | undefined =>
   typeof window !== "undefined"
     ? (window as unknown as { pywebview?: { api?: DesktopApi } }).pywebview?.api

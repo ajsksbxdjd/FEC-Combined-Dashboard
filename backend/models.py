@@ -18,6 +18,9 @@ class Batch(Base):
     elapsed_seconds = Column(Float, nullable=True)      # wall-clock inference duration
     overlap_pairs = Column(Integer, nullable=True)      # confirmed overlapping image pairs (last dedup run)
     duplicates_found = Column(Integer, nullable=True)   # boxes flagged as cross-image duplicates (last dedup run)
+    # Once the user says the batch is checked, its photos are deleted to save
+    # space; boxes, counts and reports stay (POST /batches/{id}/finish).
+    photos_deleted = Column(Boolean, default=False)
 
     images = relationship("Image", back_populates="batch", cascade="all, delete-orphan")
 

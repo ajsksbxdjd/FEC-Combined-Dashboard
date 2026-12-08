@@ -2,11 +2,12 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { listBatches, deleteBatch, renameBatch } from "@/lib/api";
+import { listBatches, deleteBatch, renameBatch, PHOTOS_DELETED_AFTER_CHECK } from "@/lib/api";
 import type { BatchListRow } from "@/lib/types";
 import BatchUpload from "@/components/BatchUpload";
 import InlineEdit from "@/components/InlineEdit";
-import { RefreshCw, Trash2 } from "lucide-react";
+import WelcomeGuide, { useWelcomeGuide } from "@/components/WelcomeGuide";
+import { HelpCircle, RefreshCw, Trash2 } from "lucide-react";
 
 const STATUS_CONFIG: Record<string, { label: string; cls: string }> = {
   pending:    { label: "Pending",    cls: "bg-slate-100 text-slate-500"  },
@@ -14,6 +15,9 @@ const STATUS_CONFIG: Record<string, { label: string; cls: string }> = {
   done:       { label: "Complete",   cls: "bg-green-50 text-green-700"  },
   reviewed:   { label: "Complete",   cls: "bg-green-50 text-green-700"  },
 };
+
+const FINISHED = { label: "Finished", cls: "bg-slate-100 text-slate-600" };
+const NOT_FINISHED = { label: "Not finished", cls: "bg-amber-50 text-amber-700" };
 
 const SEVERITY_CONFIG: Record<string, { cls: string }> = {
   Negative: { cls: "bg-slate-100 text-slate-500" },
@@ -33,6 +37,7 @@ export default function WorkspacePage() {
   const [batches, setBatches] = useState<BatchListRow[]>([]);
   const [loadingList, setLoadingList] = useState(true);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const guide = useWelcomeGuide();
 
   const refresh = useCallback(async () => {
     try {
@@ -66,14 +71,25 @@ export default function WorkspacePage() {
     <div className="min-h-screen bg-slate-50">
       <div className="max-w-7xl mx-auto px-4 py-8">
 
+        {guide.open && <WelcomeGuide onClose={guide.close} />}
+
         {/* Page header */}
-        <div className="mb-8">
-          <h1 className="text-[28px] font-bold text-slate-900 tracking-tight leading-tight">
-            FEC Workspace
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Upload microscopy images, detect hookworm and Trichuris eggs, and review results
-          </p>
+        <div className="mb-8 flex items-start justify-between gap-4">
+          <div>
+            <h1 className="text-[28px] font-bold text-slate-900 tracking-tight leading-tight">
+              FEC Workspace
+            </h1>
+            <p className="text-sm text-slate-500 mt-1">
+              Upload microscopy images, detect hookworm and Trichuris eggs, and review results
+            </p>
+          </div>
+          <button
+            onClick={guide.show}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-600 bg-white border border-gray-200 rounded-lg hover:bg-slate-50 transition-colors flex-shrink-0"
+          >
+            <HelpCircle size={14} strokeWidth={2} />
+            How it works
+          </button>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-6 items-start">
@@ -138,9 +154,12 @@ export default function WorkspacePage() {
                   </thead>
                   <tbody className="divide-y divide-gray-100">
                     {batches.map((b) => {
-                      const statusCfg = STATUS_CONFIG[b.status] ?? STATUS_CONFIG.pending;
                       const isProcessing = b.status === "processing";
                       const isDone = b.status === "done" || b.status === "reviewed";
+                      // Desktop app: a checked batch is "finished" once its photos are deleted
+                      const statusCfg = PHOTOS_DELETED_AFTER_CHECK && isDone
+                        ? (b.photos_deleted ? FINISHED : NOT_FINISHED)
+                        : STATUS_CONFIG[b.status] ?? STATUS_CONFIG.pending;
                       return (
                         <tr
                           key={b.id}

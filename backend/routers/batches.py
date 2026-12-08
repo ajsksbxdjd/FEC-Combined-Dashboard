@@ -351,6 +351,7 @@ def _build_summary(batch: Batch, db: Session) -> SummaryOut:
         duplicate_count=total_dups,
         overlap_pairs=batch.overlap_pairs,
         failed_images=sum(1 for img in images if img.inference_failed),
+        photos_deleted=bool(batch.photos_deleted),
         images=rows,
     )
 
@@ -384,6 +385,7 @@ def list_batches(db: Session = Depends(get_db)):
             processed_count=b.processed_count,
             confidence_threshold=threshold,
             epg_factor=factor_of(b.epg_factor),
+            photos_deleted=bool(b.photos_deleted),
             total_eggs=sum(eggs.values()),
             species=_species_summaries(eggs, factor_of(b.epg_factor)),
         ))
@@ -406,6 +408,36 @@ def delete_batch(batch_id: int, db: Session = Depends(get_db)):
     db.commit()
     if upload_dir.exists():
         shutil.rmtree(upload_dir)
+
+
+@router.post("/{batch_id}/finish", response_model=BatchOut)
+def finish_batch(batch_id: int, db: Session = Depends(get_db)):
+    """The user has finished checking: delete the batch's photos (and thumbnails,
+    debug files) to free disk space. The boxes, review decisions, counts and the
+    Excel / CSV reports are in the database and stay. Cannot be undone."""
+    import live
+    from dedup import dedup_job_status
+
+    batch = _get_batch_or_404(batch_id, db)
+    if batch.photos_deleted:
+        return batch
+    if batch.status in ("pending", "processing"):
+        raise HTTPException(status_code=409, detail="Detection is still running on this batch")
+    if dedup_job_status(batch_id).get("state") == "running":
+        raise HTTPException(status_code=409, detail="The overlap check is still running on this batch")
+    live.discard(batch_id)
+    upload_dir = _upload_dir(batch_id)
+    if upload_dir.exists():
+        shutil.rmtree(upload_dir, ignore_errors=True)
+    batch.photos_deleted = True
+    db.commit()
+    db.refresh(batch)
+    return batch
+
+
+def _require_photos(batch: Batch) -> None:
+    if batch.photos_deleted:
+        raise HTTPException(status_code=409, detail="This batch is finished: its photos were deleted after checking")
 
 
 @router.patch("/{batch_id}", response_model=BatchOut)
@@ -600,6 +632,7 @@ def run_dedup(batch_id: int, db: Session = Depends(get_db)):
     batch = _get_batch_or_404(batch_id, db)
     if batch.status == "processing":
         raise HTTPException(status_code=400, detail="Inference still running")
+    _require_photos(batch)
     from dedup import DedupAlreadyRunning, dedup_job_status, start_dedup_job
     try:
         start_dedup_job(batch_id)

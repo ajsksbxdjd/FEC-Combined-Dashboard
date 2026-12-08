@@ -48,6 +48,7 @@ def run_migrations():
         ("detections", "conf_960",           "ALTER TABLE detections ADD COLUMN conf_960 FLOAT"),
         ("image_overlaps", "match_points",   "ALTER TABLE image_overlaps ADD COLUMN match_points TEXT"),
         ("image_overlaps", "status",         "ALTER TABLE image_overlaps ADD COLUMN status VARCHAR DEFAULT 'auto'"),
+        ("batches",    "photos_deleted",     "ALTER TABLE batches ADD COLUMN photos_deleted BOOLEAN DEFAULT 0"),
         ("images",     "inference_failed",   "ALTER TABLE images ADD COLUMN inference_failed BOOLEAN DEFAULT 0"),
         # Photos from before this column were all processed already (or never will be)
         ("images",     "inference_done",     "ALTER TABLE images ADD COLUMN inference_done BOOLEAN DEFAULT 1"),
