@@ -27,6 +27,8 @@ DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 UsePreviousAppDir=no
 UsePreviousGroup=no
+; reinstalling after an uninstall: just use the folder, don't ask about it
+DirExistsWarning=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
